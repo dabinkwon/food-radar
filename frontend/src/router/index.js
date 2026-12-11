@@ -6,6 +6,9 @@ const router = createRouter({
   scrollBehavior: (to, from, saved) => saved || (to.hash ? { el: to.hash } : { top: 0 }),
   routes: [
     { path: '/', name: 'home', component: HomeView, meta: { title: '홈' } },
+    ...(import.meta.env.DEV
+      ? [{ path: '/ui', name: 'ui-kit', component: () => import('../views/UiKitView.vue'), meta: { title: '공통 UI' } }]
+      : []),
     {
       path: '/:pathMatch(.*)*',
       name: 'not-found',
