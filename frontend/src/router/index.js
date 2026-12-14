@@ -8,6 +8,7 @@ const router = createRouter({
     { path: '/', name: 'home', component: HomeView, meta: { title: '홈' } },
     { path: '/recommendations', name: 'recommendations', component: () => import('../views/RecommendationInputView.vue'), meta: { title: '구매 추천' } },
     { path: '/recommendations/result', name: 'recommendation-result', component: () => import('../views/RecommendationResultView.vue'), meta: { title: '시장별 비교 결과' } },
+    { path: '/purchase-plans', name: 'purchases', component: () => import('../views/PurchasePlanListView.vue'), meta: { title: '구매 관리' } },
     ...(import.meta.env.DEV
       ? [{ path: '/ui', name: 'ui-kit', component: () => import('../views/UiKitView.vue'), meta: { title: '공통 UI' } }]
       : []),
