@@ -1,6 +1,7 @@
 <script setup>
 import { computed, ref, watchEffect } from 'vue'
 import { useRouter } from 'vue-router'
+import IngredientLine from '../components/recommendation/IngredientLine.vue'
 import IngredientThumb from '../components/recommendation/IngredientThumb.vue'
 import UiBadge from '../components/ui/UiBadge.vue'
 import UiButton from '../components/ui/UiButton.vue'
@@ -9,11 +10,14 @@ import UiEmptyState from '../components/ui/UiEmptyState.vue'
 import UiIcon from '../components/ui/UiIcon.vue'
 import { SURVEY_DATE } from '../data/recommendationMock'
 import { useRecommendationStore } from '../stores/recommendation'
+import { usePurchaseStore } from '../stores/purchases'
 import { useToastStore } from '../stores/toast'
+import { won } from '../utils/format'
 
 const router = useRouter()
 const store = useRecommendationStore()
 const toast = useToastStore()
+const purchases = usePurchaseStore()
 
 const result = computed(() => store.result)
 const ranked = computed(() => result.value.compared)
@@ -25,7 +29,6 @@ watchEffect(() => {
 })
 const selected = computed(() => ranked.value.find((e) => e.market.id === selectedId.value))
 
-const won = (n) => `${n.toLocaleString('ko-KR')}원`
 const surveyLabel = computed(() => {
   const [y, m, d] = SURVEY_DATE.split('-').map(Number)
   return `${y}년 ${m}월 ${d}일`
@@ -55,7 +58,26 @@ const remaining = computed(() => (selected.value ? budget.value - selected.value
 
 function save() {
   if (!selected.value) return
-  toast.success(`${selected.value.market.name} 구매 계획을 저장했어요. (예시 동작)`)
+  const entry = selected.value
+  const id = purchases.create({
+    marketName: entry.market.name,
+    surveyDate: SURVEY_DATE,
+    channel: store.channel,
+    regionName: store.region.name,
+    budget: store.budget ?? 0,
+    transport: entry.fee,
+    items: entry.lines.map((line) => ({
+      name: line.ingredient.name,
+      variantLabel: line.ingredient.variants.find((v) => v.id === line.variantId)?.label ?? '',
+      kg: line.kg,
+      pricePerKg: line.kgPrice,
+      subtotal: line.subtotal,
+      tone: line.ingredient.tone,
+      image: line.ingredient.image,
+    })),
+  })
+  toast.success(`${entry.market.name} 구매 계획을 저장했어요.`)
+  router.push({ name: 'purchase-plan-detail', params: { id } })
 }
 </script>
 
@@ -133,13 +155,7 @@ function save() {
             <tbody>
               <tr v-for="(row, i) in store.rows" :key="row.ingredientId">
                 <th scope="row" class="label">
-                  <span class="product">
-                    <IngredientThumb :name="row.ingredient.name" :image="row.ingredient.image" :tone="row.ingredient.tone" :size="44" />
-                    <span>
-                      <strong>{{ row.ingredient.name }}</strong>
-                      <small>{{ row.kg }}kg · {{ row.ingredient.variants.find((v) => v.id === row.variantId)?.label }}</small>
-                    </span>
-                  </span>
+                  <IngredientLine :name="row.ingredient.name" :image="row.ingredient.image" :tone="row.ingredient.tone" :sub="`${row.kg}kg · ${row.ingredient.variants.find((v) => v.id === row.variantId)?.label}`" />
                 </th>
                 <td v-for="entry in ranked" :key="entry.market.id" :class="{ 'is-best': entry.rank === 1 }">
                   <strong :class="{ 'is-lowest': entry.lines[i].kgPrice === result.cheapestLine[i] }">
@@ -268,9 +284,6 @@ tbody td small { color: var(--color-muted); font-size: 12px; font-weight: 400; }
 tbody td strong { font-size: 15px; }
 .lowest { margin-right: 6px; font-size: 11px; font-weight: 800; }
 .is-lowest { color: var(--color-primary-hover); }
-.product { display: flex; align-items: center; gap: 12px; }
-.product strong { display: block; font-size: 15px; }
-.product small { display: block; color: var(--color-muted); font-size: 12px; font-weight: 400; }
 .subtotal th, .subtotal td { font-weight: 600; background-clip: padding-box; }
 .subtotal td { font-weight: 700; }
 td.is-priciest { background: var(--color-warning-soft); color: var(--color-warning); }
