@@ -1,4 +1,5 @@
 import requests
+import time
 from django.conf import settings
 
 
@@ -7,36 +8,50 @@ DAILY_PRICE_URL = 'https://apis.data.go.kr/B552845/perDay/price'
 PRICE_FLUCTUATION_URL = 'https://apis.data.go.kr/B552845/risesAndFalls/info'
 
 
-# 공통 API 요청 함수
+# API 요청 및 연결 실패 시 재시도
 def request_api(url, params):
-    try:
-        response = requests.get(
-            url,
-            params=params,
-            timeout=30
-        )
-    except requests.RequestException:
-        print('API 연결 실패')
-        return None
+    max_retries = 3
 
-    print('HTTP 상태 코드:', response.status_code)
+    for attempt in range(1, max_retries + 1):
+        try:
+            response = requests.get(
+                url,
+                params=params,
+                timeout=60,
+            )
 
-    # 요청 실패 시 인증키를 가리고 오류 출력
-    if not response.ok:
-        error_message = response.text.replace(
-            str(params['serviceKey']),
-            '[API KEY HIDDEN]'
-        )
+        except requests.RequestException as e:
+            print(
+                f'API 연결 실패 ({attempt}/{max_retries}): '
+                f'{type(e).__name__}'
+            )
 
-        print('API 오류 응답:', error_message)
-        return None
+        else:
+            print('HTTP 상태 코드:', response.status_code)
 
-    # JSON 응답 반환
-    try:
-        return response.json()
-    except ValueError:
-        print('JSON 응답 변환 실패')
-        return None
+            # 일시적인 서버 오류 및 요청 제한
+            if response.status_code in (429, 500, 502, 503, 504):
+                print('API 서버 오류 또는 요청 제한')
+
+            elif not response.ok:
+                print('API 요청 실패')
+                return None
+
+            else:
+                try:
+                    return response.json()
+
+                except ValueError:
+                    print('JSON 응답 변환 실패')
+
+        # 실패 시 재시도
+        if attempt < max_retries:
+            delay = attempt * 3
+            print(f'{delay}초 후 재시도합니다.')
+            time.sleep(delay)
+
+    print('API 최대 요청 횟수 초과')
+    return None
 
 
 # 일별 도소매 가격정보 조회
