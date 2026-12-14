@@ -1,0 +1,22 @@
+// 화면 여러 곳에서 쓰는 표시용 함수 모음.
+
+export const won = (n) => `${n.toLocaleString('ko-KR')}원`
+
+// '2026-12-10' → '2026.12.10'
+export const dotted = (iso) => iso.replaceAll('-', '.')
+
+// '2026-12-10' → '12.10'
+export const monthDay = (iso) => iso.slice(5).replace('-', '.')
+
+// 오늘 날짜(YYYY-MM-DD). toISOString()은 UTC 기준이라 한국 오전에 어제가 나오므로 로컬 날짜로 만든다.
+export function todayISO(now = new Date()) {
+  const pad = (n) => String(n).padStart(2, '0')
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
+}
+
+// 예상 대비 실제 지출 문구와 방향. over가 true면 예상보다 더 쓴 것.
+export function spendGap(actual, estimated) {
+  const diff = actual - estimated
+  if (diff === 0) return { text: '예상과 같아요', over: false }
+  return { text: `${won(Math.abs(diff))} ${diff < 0 ? '덜 썼어요' : '더 썼어요'}`, over: diff > 0 }
+}
