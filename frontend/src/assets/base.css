@@ -72,6 +72,15 @@ h1, h2, h3 { text-wrap: balance; }
 }
 
 textarea.ui-control { resize: vertical; }
+
+select.ui-control,
+select.ui-control:disabled {
+  appearance: none;
+  padding-right: 40px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%236b736b' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1.5l5 5 5-5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 16px center;
+}
 .ui-control:hover:not(:disabled):not([readonly]) { border-color: #c4cac4; }
 .ui-control:focus-visible {
   outline: none;
