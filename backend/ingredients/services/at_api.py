@@ -39,14 +39,15 @@ def request_api(url, params):
         return None
 
 
-# 일별 도·소매 가격정보 조회
+# 일별 도소매 가격정보 조회
 def get_daily_prices(
     start_date,
     end_date,
     category_code,
     item_code,
     page=1,
-    num_rows=1000
+    num_rows=1000,
+    channel_code=None
 ):
     params = {
         'serviceKey': settings.AT_DAILY_PRICE_API_KEY,
@@ -59,6 +60,10 @@ def get_daily_prices(
         'returnType': 'JSON',
     }
 
+    # 도소매 구분 조건 추가
+    if channel_code is not None:
+        params['cond[se_cd::EQ]'] = channel_code
+
     return request_api(DAILY_PRICE_URL, params)
 
 
@@ -66,7 +71,8 @@ def get_daily_prices(
 def get_price_fluctuations(
     survey_date,
     page=1,
-    num_rows=1000
+    num_rows=1000,
+    channel_code=None
 ):
     params = {
         'serviceKey': settings.AT_PRICE_FLUCTUATION_API_KEY,
@@ -75,5 +81,9 @@ def get_price_fluctuations(
         'cond[exmn_ymd::EQ]': survey_date,
         'returnType': 'JSON',
     }
+
+    # 도소매 구분 조건 추가
+    if channel_code is not None:
+        params['cond[se_cd::EQ]'] = channel_code
 
     return request_api(PRICE_FLUCTUATION_URL, params)
