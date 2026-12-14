@@ -1,3 +1,203 @@
-from django.shortcuts import render
+from datetime import date, timedelta
 
-# Create your views here.
+from django.db.models import Case, OuterRef, Prefetch, Q, Subquery, When
+from rest_framework.generics import ListAPIView, RetrieveAPIView, get_object_or_404
+from rest_framework.permissions import AllowAny
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from .models import Ingredient, Market, MarketPrice, PriceChannel, PriceTrend, Variant
+from .serializers import (
+    IngredientDetailSerializer,
+    IngredientSerializer,
+    MarketPriceHistorySerializer,
+    MarketPriceQuerySerializer,
+    MarketPriceSerializer,
+    MarketSerializer,
+    PriceDateQuerySerializer,
+    PriceHistoryQuerySerializer,
+    PriceSummarySerializer,
+    PriceTrendSerializer,
+)
+
+
+# 최신 조사일에 두 유통 구분이 모두 있으면 도매를 먼저 선택한다.
+LATEST_OBSERVATION_ORDER = (
+    '-survey_date',
+    Case(When(channel=PriceChannel.WHOLESALE, then=0), default=1),
+    'pk',
+)
+
+
+def comparable_observations(observations, reference):
+    return observations.filter(
+        channel=reference.channel, unit=reference.unit, unit_size=reference.unit_size,
+    )
+
+
+class MarketListView(ListAPIView):
+    permission_classes = [AllowAny]
+    serializer_class = MarketSerializer
+    pagination_class = None
+
+    def get_queryset(self):
+        markets = Market.objects.order_by('region_code', 'name', 'pk')
+        region = self.request.query_params.get('region', '').strip()
+        if region:
+            markets = markets.filter(Q(region_code=region) | Q(region_name=region))
+        return markets
+
+
+class IngredientListView(ListAPIView):
+    permission_classes = [AllowAny]
+    serializer_class = IngredientSerializer
+    pagination_class = None
+
+    def get_queryset(self):
+        ingredients = Ingredient.objects.order_by('name', 'pk')
+        query = self.request.query_params.get('q', '').strip()
+        if query:
+            ingredients = ingredients.filter(name__icontains=query)
+        return ingredients
+
+
+class IngredientDetailView(RetrieveAPIView):
+    permission_classes = [AllowAny]
+    serializer_class = IngredientDetailSerializer
+    queryset = Ingredient.objects.prefetch_related(
+        Prefetch('variants', queryset=Variant.objects.order_by('variety_name', 'grade_name', 'pk'))
+    )
+
+
+class IngredientPricesView(APIView):
+    permission_classes = [AllowAny]
+
+    def get(self, request, pk):
+        query = MarketPriceQuerySerializer(data=request.query_params.dict())
+        query.is_valid(raise_exception=True)
+        params = query.validated_data
+        variant = get_object_or_404(Variant, pk=params['variant_id'], ingredient_id=pk)
+
+        market_prices = MarketPrice.objects.filter(variant=variant)
+        if 'market_id' in params:
+            market_prices = market_prices.filter(market_id=params['market_id'])
+        if 'region' in params:
+            region = params['region']
+            market_prices = market_prices.filter(
+                Q(market__region_code=region) | Q(market__region_name=region)
+            )
+        if 'channel' in params:
+            market_prices = market_prices.filter(channel=params['channel'])
+
+        prices = market_prices
+        if 'date' in params:
+            prices = prices.filter(survey_date=params['date'])
+        reference = prices.order_by(*LATEST_OBSERVATION_ORDER).first()
+        if reference is None:
+            return Response({'survey_date': None, 'channel': params.get('channel'), 'prices': []})
+
+        comparable = comparable_observations(market_prices, reference)
+        prices = (
+            comparable.filter(survey_date=reference.survey_date)
+            .select_related('market').order_by('market_id')
+        )
+
+        # 같은 시장의 전날 관측값이 있고, 둘 다 kg 가격이 있을 때만 등락률을 계산한다.
+        previous_prices = {}
+        if reference.survey_date > date.min:
+            yesterday = reference.survey_date - timedelta(days=1)
+            previous_prices = dict(comparable.filter(
+                survey_date=yesterday, price_per_kg__gt=0
+            ).values_list('market_id', 'price_per_kg'))
+
+        for price in prices:
+            previous = previous_prices.get(price.market_id)
+            price.prev_price_per_kg = previous
+            price.change_1d_pct = None
+            if previous is not None and price.price_per_kg is not None:
+                price.change_1d_pct = (price.price_per_kg - previous) * 100 / previous
+
+        return Response({
+            'survey_date': reference.survey_date.isoformat(),
+            'channel': reference.channel,
+            'prices': MarketPriceSerializer(prices, many=True).data,
+        })
+
+
+class IngredientPriceHistoryView(APIView):
+    permission_classes = [AllowAny]
+
+    def get(self, request, pk):
+        query = PriceHistoryQuerySerializer(data=request.query_params.dict())
+        query.is_valid(raise_exception=True)
+        params = query.validated_data
+        variant = get_object_or_404(Variant, pk=params['variant_id'], ingredient_id=pk)
+        market = get_object_or_404(Market, pk=params['market_id'])
+
+        prices = MarketPrice.objects.filter(variant=variant, market=market)
+        if 'channel' in params:
+            prices = prices.filter(channel=params['channel'])
+        if 'from' in params:
+            prices = prices.filter(survey_date__gte=params['from'])
+        if 'to' in params:
+            prices = prices.filter(survey_date__lte=params['to'])
+
+        reference = prices.order_by(*LATEST_OBSERVATION_ORDER).first()
+        series = []
+        if reference is not None:
+            series = comparable_observations(prices, reference).order_by('survey_date')
+        return Response({
+            'market_id': market.pk,
+            'series': MarketPriceHistorySerializer(series, many=True).data,
+        })
+
+
+class IngredientTrendsView(APIView):
+    permission_classes = [AllowAny]
+
+    def get(self, request, pk):
+        query = PriceDateQuerySerializer(data=request.query_params.dict())
+        query.is_valid(raise_exception=True)
+        params = query.validated_data
+        variant = get_object_or_404(Variant, pk=params['variant_id'], ingredient_id=pk)
+
+        prices = MarketPrice.objects.filter(variant=variant)
+        trends = PriceTrend.objects.filter(variant=variant)
+        if 'channel' in params:
+            prices = prices.filter(channel=params['channel'])
+            trends = trends.filter(channel=params['channel'])
+        if 'date' in params:
+            prices = prices.filter(survey_date=params['date'])
+            trends = trends.filter(survey_date=params['date'])
+
+        # 시장 가격이 있으면 같은 날, 유통 구분, 판매 단위의 등락 자료만 조회한다.
+        reference = prices.order_by(*LATEST_OBSERVATION_ORDER).first()
+        if reference is not None:
+            trends = comparable_observations(trends, reference).filter(survey_date=reference.survey_date)
+
+        trend = trends.order_by(*LATEST_OBSERVATION_ORDER).first()
+        if trend is None:
+            return Response(dict.fromkeys(PriceTrendSerializer.Meta.fields))
+        return Response(PriceTrendSerializer(trend).data)
+
+
+class PriceSummaryView(ListAPIView):
+    permission_classes = [AllowAny]
+    serializer_class = PriceSummarySerializer
+    pagination_class = None
+
+    def get_queryset(self):
+        # 품목마다 실제 최신 조사일의 가격 한 건을 선택한다.
+        latest_price = (
+            MarketPrice.objects.filter(variant__ingredient_id=OuterRef('pk'))
+            .order_by(*LATEST_OBSERVATION_ORDER).values('pk')[:1]
+        )
+        latest_prices = (
+            Ingredient.objects.annotate(latest_price_id=Subquery(latest_price))
+            .values('latest_price_id')
+        )
+        return (
+            MarketPrice.objects.filter(pk__in=Subquery(latest_prices))
+            .select_related('variant__ingredient', 'market')
+            .order_by('variant__ingredient__name', 'variant__ingredient_id')
+        )
