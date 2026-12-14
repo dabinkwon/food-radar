@@ -15,6 +15,12 @@ const route = useRoute()
 const menuOpen = ref(false)
 watch(() => route.fullPath, () => { menuOpen.value = false })
 
+// 하위 경로(/purchase-plans/3 등)에서도 해당 메뉴를 현재 위치로 표시한다.
+const inSection = (name) => {
+  const base = router.resolve({ name }).path
+  return base !== '/' && route.path.startsWith(`${base}/`)
+}
+
 const navigation = [
   { name: 'home', label: '홈' },
   { name: 'ingredients', label: '시세 조회' },
@@ -47,7 +53,11 @@ const navigation = [
       <div id="primary-nav" class="app-header__menu" :class="{ 'is-open': menuOpen }">
         <nav aria-label="주 메뉴" class="app-nav">
           <template v-for="item in navigation" :key="item.name">
-            <RouterLink v-if="router.hasRoute(item.name)" :to="{ name: item.name }">
+            <RouterLink
+              v-if="router.hasRoute(item.name)"
+              :to="{ name: item.name }"
+              :class="{ 'is-section': inSection(item.name) }"
+            >
               {{ item.label }}
             </RouterLink>
             <span v-else aria-disabled="true">{{ item.label }}</span>
@@ -134,8 +144,10 @@ const navigation = [
   transition: transform 0.25s var(--ease-out);
 }
 .app-nav .router-link-exact-active,
+.app-nav .is-section,
 .app-nav .router-link-active:not([href="/"]) { color: var(--color-primary); }
 .app-nav .router-link-exact-active::after,
+.app-nav .is-section::after,
 .app-nav .router-link-active:not([href="/"])::after { transform: scaleX(1); }
 .app-nav [aria-disabled="true"] { color: var(--color-muted); opacity: 0.7; }
 
