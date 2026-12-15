@@ -64,7 +64,7 @@ class Command(BaseCommand):
 
         parser.add_argument(
             '--channel-code',
-            choices=['01', '02'],
+            choices=['01'],
             default=None,
         )
 
