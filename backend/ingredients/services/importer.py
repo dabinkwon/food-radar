@@ -142,9 +142,22 @@ def save_price_trend(data):
     return created
 
 
+# 수집 대상이 아닌 API 행인지 확인
+def is_excluded(item, market_codes=None, units=None):
+    if market_codes is not None and item.get('mrkt_cd') not in market_codes:
+        return True
+
+    if units is not None and item.get('unit') not in units:
+        return True
+
+    return False
+
+
 # 전체 시장 가격 데이터 적재
+# market_codes, units를 주면 해당 시장·단위만 저장하고,
+# kg 환산가가 없는 행도 저장하지 않는다.
 @transaction.atomic
-def import_market_prices(items):
+def import_market_prices(items, market_codes=None, units=None):
     stats = {
         'total': len(items),
         'created': 0,
@@ -152,11 +165,21 @@ def import_market_prices(items):
         'skipped': 0,
     }
 
+    restricted = market_codes is not None or units is not None
+
     for item in items:
+        if is_excluded(item, market_codes, units):
+            stats['skipped'] += 1
+            continue
+
         # 데이터 전처리
         data = normalize_market_price(item)
 
         if data is None:
+            stats['skipped'] += 1
+            continue
+
+        if restricted and data['price']['price_per_kg'] is None:
             stats['skipped'] += 1
             continue
 
@@ -173,7 +196,7 @@ def import_market_prices(items):
 
 # 전체 가격 등락 데이터 적재
 @transaction.atomic
-def import_price_trends(items):
+def import_price_trends(items, units=None):
     stats = {
         'total': len(items),
         'created': 0,
@@ -182,6 +205,10 @@ def import_price_trends(items):
     }
 
     for item in items:
+        if is_excluded(item, units=units):
+            stats['skipped'] += 1
+            continue
+
         # 데이터 전처리
         data = normalize_price_trend(item)
 

@@ -21,6 +21,8 @@ from ingredients.services.importer import (
     import_price_trends,
 )
 
+from ingredients.services.targets import PRESETS
+
 
 # 기본 수집 대상 식자재
 DEFAULT_ITEMS = [
@@ -77,12 +79,26 @@ class Command(BaseCommand):
             action='store_true',
         )
 
+        # 서비스 비교 대상(시장·단위)만 저장
+        parser.add_argument(
+            '--preset',
+            choices=sorted(PRESETS),
+            default=None,
+        )
+
     def handle(self, *args, **options):
         # 실행 옵션
         start_date = options['start_date']
         end_date = options['end_date']
         channel_code = options['channel_code']
         num_rows = options['num_rows']
+
+        preset = PRESETS.get(options['preset'], {})
+        market_codes = preset.get('market_codes')
+        units = preset.get('units')
+
+        if channel_code is None:
+            channel_code = preset.get('channel_code')
 
         # 날짜 검증
         try:
@@ -151,7 +167,7 @@ class Command(BaseCommand):
                         channel_code=channel_code,
                     )
 
-                    stats = import_price_trends(rows)
+                    stats = import_price_trends(rows, units=units)
                     self.merge_stats(trend_stats, stats)
 
                     current += timedelta(days=1)
@@ -214,7 +230,11 @@ class Command(BaseCommand):
                 )
 
                 with transaction.atomic():
-                    stats = import_market_prices(rows)
+                    stats = import_market_prices(
+                        rows,
+                        market_codes=market_codes,
+                        units=units,
+                    )
 
                 self.merge_stats(daily_stats, stats)
 
