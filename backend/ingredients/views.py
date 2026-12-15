@@ -1,6 +1,7 @@
 from datetime import date, timedelta
+from decimal import ROUND_HALF_UP, Decimal
 
-from django.db.models import Case, OuterRef, Prefetch, Q, Subquery, When
+from django.db.models import Avg, Case, OuterRef, Prefetch, Q, Subquery, When
 from rest_framework.generics import ListAPIView, RetrieveAPIView, get_object_or_404
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
@@ -33,10 +34,59 @@ LATEST_OBSERVATION_ORDER = (
 PREVIOUS_OBSERVATION_DAYS = 4
 
 
+# 등락률을 계산할 때 비교할 과거 조사일의 간격 범위 (일)
+TREND_GAP_DAYS = {
+    'change_1d_pct': (1, PREVIOUS_OBSERVATION_DAYS),
+    'change_1w_pct': (7, 10),
+    'change_1m_pct': (30, 33),
+}
+
+
 def comparable_observations(observations, reference):
     return observations.filter(
         channel=reference.channel, unit=reference.unit, unit_size=reference.unit_size,
     )
+
+
+def average_price_by_date(observations):
+    rows = observations.filter(price_per_kg__gt=0).values('survey_date').annotate(
+        average=Avg('price_per_kg')
+    )
+    return {row['survey_date']: row['average'] for row in rows}
+
+
+# 다른 금액 필드와 같게 소수 둘째 자리 문자열로 내보낸다.
+def format_decimal(value):
+    return format(value.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP), 'f')
+
+
+def change_percent(current, previous):
+    return ((current - previous) * 100 / previous).quantize(
+        Decimal('0.01'), rounding=ROUND_HALF_UP
+    )
+
+
+# 시장 시세의 날짜별 평균으로 평균가와 등락률을 계산한다.
+# 비교할 과거 조사일이 없으면 해당 등락률은 None으로 둔다.
+def trend_from_prices(observations, survey_date):
+    averages = average_price_by_date(observations)
+    current = averages.get(survey_date)
+    if current is None:
+        return None
+
+    result = {
+        'survey_date': survey_date.isoformat(),
+        'avg_price_per_kg': format_decimal(current),
+    }
+    for field, (min_gap, max_gap) in TREND_GAP_DAYS.items():
+        gaps = [
+            (survey_date - other).days for other in averages
+            if min_gap <= (survey_date - other).days <= max_gap
+        ]
+        previous = averages[survey_date - timedelta(days=min(gaps))] if gaps else None
+        result[field] = format_decimal(change_percent(current, previous)) if previous else None
+    result['change_1y_pct'] = None
+    return result
 
 
 class MarketListView(ListAPIView):
@@ -168,18 +218,27 @@ class IngredientTrendsView(APIView):
         params = query.validated_data
         variant = get_object_or_404(Variant, pk=params['variant_id'], ingredient_id=pk)
 
-        prices = MarketPrice.objects.filter(variant=variant)
+        market_prices = MarketPrice.objects.filter(variant=variant)
         trends = PriceTrend.objects.filter(variant=variant)
         if 'channel' in params:
-            prices = prices.filter(channel=params['channel'])
+            market_prices = market_prices.filter(channel=params['channel'])
             trends = trends.filter(channel=params['channel'])
+        prices = market_prices
         if 'date' in params:
             prices = prices.filter(survey_date=params['date'])
             trends = trends.filter(survey_date=params['date'])
 
-        # 시장 가격이 있으면 같은 날, 유통 구분, 판매 단위의 등락 자료만 조회한다.
+        # 시장 가격이 있으면 같은 날, 유통 구분, 판매 단위의 시세로 직접 계산한다.
+        # 공공 등락 API는 날짜가 비는 경우가 있어 시세 평균을 기준으로 삼는다.
         reference = prices.order_by(*LATEST_OBSERVATION_ORDER).first()
         if reference is not None:
+            computed = trend_from_prices(
+                comparable_observations(market_prices, reference), reference.survey_date,
+            )
+            if computed is not None:
+                return Response({
+                    field: computed[field] for field in PriceTrendSerializer.Meta.fields
+                })
             trends = comparable_observations(trends, reference).filter(survey_date=reference.survey_date)
 
         trend = trends.order_by(*LATEST_OBSERVATION_ORDER).first()
