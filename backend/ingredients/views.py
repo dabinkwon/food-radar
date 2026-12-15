@@ -1,13 +1,13 @@
 from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
-from django.db.models import Avg, Case, OuterRef, Prefetch, Q, Subquery, When
+from django.db.models import Avg, OuterRef, Prefetch, Q, Subquery
 from rest_framework.generics import ListAPIView, RetrieveAPIView, get_object_or_404
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .models import Ingredient, Market, MarketPrice, PriceChannel, PriceTrend, Variant
+from .models import Ingredient, Market, MarketPrice, PriceTrend, Variant
 from .serializers import (
     IngredientDetailSerializer,
     IngredientSerializer,
@@ -22,12 +22,8 @@ from .serializers import (
 )
 
 
-# 최신 조사일에 두 유통 구분이 모두 있으면 도매를 먼저 선택한다.
-LATEST_OBSERVATION_ORDER = (
-    '-survey_date',
-    Case(When(channel=PriceChannel.WHOLESALE, then=0), default=1),
-    'pk',
-)
+# 가장 최근 조사일의 시세를 기준으로 삼는다.
+LATEST_OBSERVATION_ORDER = ('-survey_date', 'pk')
 
 
 # 직전 영업일을 찾을 때 거슬러 올라갈 최대 일수 (주말·연휴를 건너뛰기 위함)
