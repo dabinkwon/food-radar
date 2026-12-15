@@ -16,7 +16,7 @@ class IngredientFixtureTests(TestCase):
     def test_restores_all_models_and_valid_prices(self):
         self.assertTrue(Ingredient.objects.exists())
         self.assertTrue(Variant.objects.exists())
-        self.assertTrue(Market.objects.exists())
+        self.assertEqual(Market.objects.count(), 5)
         self.assertGreaterEqual(
             MarketPrice.objects.filter(original_price__gt=0).count(), 500
         )
@@ -26,9 +26,10 @@ class IngredientFixtureTests(TestCase):
             (PriceTrend, 'average_price', 'avg_price_per_kg'),
         ):
             with self.subTest(model=model.__name__):
+                # 추천은 서울 소매 5곳만 비교하므로 소매 데이터만 수집한다.
                 self.assertEqual(
                     set(model.objects.values_list('channel', flat=True).order_by().distinct()),
-                    set(PriceChannel.values),
+                    {PriceChannel.RETAIL},
                 )
                 self.assertTrue(model.objects.filter(**{f'{kg_field}__gt': 0}).exists())
                 invalid_prices = (
@@ -164,7 +165,7 @@ class IngredientPriceAPITests(APITestCase):
         missing_url = reverse('ingredients:ingredient-detail', args=[99999])
         self.assertEqual(self.client.get(missing_url).status_code, 404)
 
-    def test_market_prices_use_latest_comparable_observations_and_previous_calendar_day(self):
+    def test_market_prices_use_latest_comparable_observations_and_previous_observation(self):
         response = self.client.get(
             self.ingredient_url('ingredient-prices'), {'variant_id': self.variant.pk},
         )
@@ -185,6 +186,28 @@ class IngredientPriceAPITests(APITestCase):
                 },
             ],
         })
+
+    def test_change_compares_with_previous_business_day_across_weekend(self):
+        variant = Variant.objects.create(
+            ingredient=self.ingredient, variety_code='09', variety_name='두백',
+            grade_code='04', grade_name='상품',
+        )
+        # 금요일 1000원 → 월요일 1100원, 일요일은 조사 없음
+        self.create_price(self.market, date(2026, 12, 4), 1000, variant=variant)
+        self.create_price(self.market, date(2026, 12, 7), 1100, variant=variant)
+        # 4일을 넘게 떨어진 이전 값은 전일 대비로 쓰지 않는다.
+        self.create_price(self.other_market, date(2026, 12, 1), 500, variant=variant)
+        self.create_price(self.other_market, date(2026, 12, 7), 600, variant=variant)
+
+        response = self.client.get(
+            self.ingredient_url('ingredient-prices'), {'variant_id': variant.pk},
+        )
+
+        by_market = {price['market_id']: price for price in response.json()['prices']}
+        self.assertEqual(by_market[self.market.pk]['prev_price_per_kg'], '1000.00')
+        self.assertEqual(by_market[self.market.pk]['change_1d_pct'], '10.00')
+        self.assertIsNone(by_market[self.other_market.pk]['prev_price_per_kg'])
+        self.assertIsNone(by_market[self.other_market.pk]['change_1d_pct'])
 
     def test_market_price_date_filter_and_missing_day(self):
         url = self.ingredient_url('ingredient-prices')
@@ -351,3 +374,95 @@ class IngredientPriceAPITests(APITestCase):
             'variant_id': self.variant.pk, 'market_name': '서울시장',
             'survey_date': self.latest_date.isoformat(), 'price_per_kg': '1250.00',
         }])
+
+
+def api_row(market_code, unit='kg', kg_price='1000', variety_code='01', date='20261211'):
+    # 공공데이터 일별 가격 API 응답 한 행
+    return {
+        'ctgry_cd': '100', 'ctgry_nm': '식량작물', 'item_cd': '152', 'item_nm': '감자',
+        'vrty_cd': variety_code, 'vrty_nm': '수미', 'grd_cd': '04', 'grd_nm': '상품',
+        'mrkt_cd': market_code, 'mrkt_nm': market_code, 'sgg_cd': '1101', 'sgg_nm': '서울',
+        'se_cd': '01', 'exmn_ymd': date, 'unit': unit, 'unit_sz': '1',
+        'exmn_dd_prc': '1000', 'exmn_dd_cnvs_prc': kg_price,
+    }
+
+
+class TargetImportTests(TestCase):
+    def test_import_keeps_only_target_markets_and_units_with_kg_price(self):
+        from ingredients.services.importer import import_market_prices
+        from ingredients.services.targets import SEOUL_RETAIL_MARKET_CODES, TARGET_UNITS
+
+        target = SEOUL_RETAIL_MARKET_CODES[0]
+        rows = [
+            api_row(target),
+            api_row('9999999'),
+            api_row(target, unit='개', variety_code='02'),
+            api_row(target, kg_price='-', variety_code='03'),
+        ]
+
+        stats = import_market_prices(
+            rows, market_codes=SEOUL_RETAIL_MARKET_CODES, units=TARGET_UNITS
+        )
+
+        self.assertEqual((stats['created'], stats['skipped']), (1, 3))
+        self.assertEqual(MarketPrice.objects.count(), 1)
+
+    def test_import_without_filters_keeps_previous_behavior(self):
+        from ingredients.services.importer import import_market_prices
+
+        stats = import_market_prices([api_row('9999999', unit='개')])
+
+        self.assertEqual(stats['created'], 1)
+
+
+class CoverageTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        from ingredients.services.targets import SEOUL_RETAIL_MARKET_CODES
+
+        cls.codes = SEOUL_RETAIL_MARKET_CODES
+        ingredient = Ingredient.objects.create(
+            name='감자', category_name='식량작물', category_code='100', item_code='152',
+        )
+        cls.common = Variant.objects.create(
+            ingredient=ingredient, variety_code='01', variety_name='수미',
+            grade_code='04', grade_name='상품',
+        )
+        cls.partial = Variant.objects.create(
+            ingredient=ingredient, variety_code='02', variety_name='대지',
+            grade_code='04', grade_name='상품',
+        )
+        cls.markets = [
+            Market.objects.create(
+                market_code=code, name=code, region_code='1101', region_name='서울',
+            )
+            for code in cls.codes
+        ]
+        for market in cls.markets:
+            cls.add_price(market, cls.common)
+        for market in cls.markets[:4]:
+            cls.add_price(market, cls.partial)
+
+    @classmethod
+    def add_price(cls, market, variant):
+        MarketPrice.objects.create(
+            market=market, variant=variant, survey_date=date(2026, 12, 11),
+            channel=PriceChannel.RETAIL, unit='kg', unit_size=1,
+            original_price=1000, price_per_kg=1000,
+        )
+
+    def test_report_counts_only_variants_sold_by_all_markets(self):
+        from ingredients.services.coverage import coverage_report
+
+        report = coverage_report(self.codes)
+
+        self.assertEqual(report['common_variants'], 1)
+        self.assertEqual(set(report['rows_by_market'].values()), {1})
+        self.assertEqual(len(report['rows_by_market']), 5)
+
+    def test_prune_removes_prices_missing_from_some_markets(self):
+        from ingredients.services.coverage import prune_to_common
+
+        self.assertEqual(prune_to_common(self.codes), 4)
+        self.assertEqual(MarketPrice.objects.count(), 5)
+        self.assertFalse(MarketPrice.objects.filter(variant=self.partial).exists())
