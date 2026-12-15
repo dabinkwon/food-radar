@@ -28,6 +28,9 @@
 
 ## 2. 현재 모델 (`ingredients/models.py`)
 
+> **모델 정의의 기준은 [`ingredients/models.py`](ingredients/models.py)입니다.** 이 앱은 이미 구현되어 있으므로 새로 만들지 말고 가져다 쓰세요. 아래 표는 그 내용을 읽기 쉽게 정리한 것입니다.
+> 다른 앱에서 참조할 때는 `'ingredients.Market'`, `'ingredients.Variant'`처럼 문자열로 FK를 겁니다.
+
 ```
 Ingredient (식자재)        category_code, category_name, item_code, name
   └─ Variant (품종·등급)   ingredient FK, variety_code/name, grade_code/name        related_name='variants'
@@ -38,10 +41,74 @@ Ingredient (식자재)        category_code, category_name, item_code, name
 Market (시장)               market_code(unique, 외부 식별자), name, region_code, region_name   related_name='prices'
 ```
 
-- 유일 조건: `MarketPrice` = (market, variant, survey_date, channel, unit), `PriceTrend` = (variant, survey_date, channel, unit)
-- 화면·API에서는 **내부 `id`** 를 쓰고, `market_code`는 수집용 외부 식별자입니다.
-- **`price_per_kg`가 비교의 기준값**입니다. `original_price`는 원본 단위 가격(예: 20kg 포대 가격)이라 시장끼리 직접 비교하면 안 됩니다.
-- 가격 등락(`PriceTrend`)은 시장이 없는 전국 평균이고 12-01 하루치뿐이라, 화면의 평균·등락률은 **시세에서 계산**합니다(`IngredientTrendsView`).
+### 필드 상세
+
+**공통 선택값** — `PriceChannel(TextChoices)`: `wholesale`(도매), `retail`(소매). 이 데이터는 `retail`만 있습니다.
+
+**Ingredient** (식자재)
+
+| 필드 | 타입 | 비고 |
+|---|---|---|
+| category_code | CharField(20) | 부류 코드 |
+| category_name | CharField(50) | 식량작물, 채소류 등 |
+| item_code | CharField(20) | 품목 코드 |
+| name | CharField(100) | 품목명 |
+
+- 제약 `unique_ingredient_code`: (category_code, item_code)
+
+**Variant** (품종·등급)
+
+| 필드 | 타입 | 비고 |
+|---|---|---|
+| ingredient | FK → Ingredient (CASCADE) | `related_name='variants'` |
+| variety_code / variety_name | CharField(20) / CharField(100) | 품종 |
+| grade_code / grade_name | CharField(20) / CharField(50) | 등급 (현재 데이터는 모두 "상품") |
+
+- 제약 `unique_ingredient_variant`: (ingredient, variety_code, grade_code)
+
+**Market** (시장)
+
+| 필드 | 타입 | 비고 |
+|---|---|---|
+| market_code | CharField(20), unique | 공공데이터 외부 식별자. 화면·API에는 내부 `id`를 씀 |
+| name | CharField(100) | 익명 업체는 "B-유통" 형태 |
+| region_code / region_name | CharField(20) / CharField(100) | 서울은 `1101` / `서울` |
+
+**MarketPrice** (시장별 시세)
+
+| 필드 | 타입 | 비고 |
+|---|---|---|
+| market | FK → Market (CASCADE) | `related_name='prices'` |
+| variant | FK → Variant (CASCADE) | `related_name='market_prices'` |
+| survey_date | DateField | 조사일 |
+| channel | CharField(10), choices=PriceChannel | |
+| unit | CharField(50) | 원본 단위 (이 데이터는 `kg`, `g`) |
+| unit_size | Decimal(10,3), null | 원본 단위 수량 (예: 20kg 포대면 20) |
+| original_price | Decimal(14,2), ≥ 0 | 원본 단위 가격 |
+| price_per_kg | Decimal(14,2), null, ≥ 0 | **kg당 환산가. 비교·합계 계산에 쓰는 값** |
+
+- 제약 `unique_market_price`: (market, variant, survey_date, channel, unit)
+- 인덱스: (variant, survey_date, channel), (market, survey_date, channel)
+- 기본 정렬: `-survey_date`
+
+**PriceTrend** (품종별 평균·등락, 시장 없음)
+
+| 필드 | 타입 | 비고 |
+|---|---|---|
+| variant | FK → Variant (CASCADE) | `related_name='price_trends'` |
+| survey_date, channel, unit, unit_size | MarketPrice와 동일 | |
+| average_price | Decimal(14,2), ≥ 0 | 원본 단위 평균가 |
+| avg_price_per_kg | Decimal(14,2), null | kg당 평균가 |
+| change_1d_pct / 1w / 1m / 1y | Decimal(10,2), null | 전일·전주·전월·전년 등락률 (%) |
+
+- 제약 `unique_price_trend`: (variant, survey_date, channel, unit)
+- 현재 데이터는 12-01 하루치(48건)뿐이라 화면에는 쓰지 않고, 시세에서 계산한 값이 없을 때의 대체로만 쓰입니다.
+
+### 읽을 때 주의
+
+- 시세 비교는 항상 `price_per_kg`로 합니다. `original_price`는 20kg 포대 가격처럼 단위가 제각각입니다.
+- `price_per_kg`가 `null`이면 그 시세는 비교에서 빼야 합니다.
+- 같은 조건의 (시장, 품종, 날짜, 채널, 단위)는 한 건뿐이어서 `get_or_create`나 `update_or_create`로 안전하게 적재할 수 있습니다.
 
 ---
 
@@ -87,8 +154,17 @@ base = MarketPrice.objects.filter(
     price_per_kg__isnull=False,
 )
 
-# 1) survey_date 생략 시: 선택 품목이 2곳 이상 시장에 공통으로 있는 가장 최근 조사일
-#    (모든 품목이 가격을 가진 시장이 있는 날짜 중 최신)
+# 1) survey_date 생략 시: 선택한 품목이 모두 있는 시장이 2곳 이상인 가장 최근 조사일
+if survey_date is None:
+    found = defaultdict(lambda: defaultdict(set))          # {날짜: {market_id: {variant_id}}}
+    for d, m, v in base.values_list('survey_date', 'market_id', 'variant_id'):
+        found[d][m].add(v)
+    usable = [
+        d for d, markets in found.items()
+        if sum(len(vs) == len(variant_ids) for vs in markets.values()) >= 2
+    ]
+    survey_date = max(usable) if usable else None          # 없으면 빈 후보로 응답
+
 # 2) 그 날짜의 시세로 시장별 합계를 계산
 by_market = defaultdict(dict)                     # {market_id: {variant_id: price_per_kg}}
 for p in base.filter(survey_date=survey_date):
@@ -111,11 +187,12 @@ candidates.sort()                                 # 총액 오름차순, 상위 
 - 금액은 원 단위 정수로 반올림해 응답합니다(`quantize(Decimal('1'), ROUND_HALF_UP)`).
 - 비교는 **같은 조사일 + 같은 채널 + 같은 품종**끼리만 합니다.
 - 시세에 없는 시장은 `by_market`에 나타나지 않으므로 `Market`을 지역으로 조회해 "가격 전혀 없음"도 `excluded`에 넣어야 합니다.
+- 위 조사일 선택 코드는 현재 DB(감자·양파·대파, 서울 소매)로 실행해 `2026-12-14`가 나오는 것을 확인했습니다. 나머지 코드는 흐름을 보여 주는 초안입니다.
 - 프런트의 `stores/recommendation.js`의 `result`가 같은 계산을 mock으로 하고 있어, API 연동 시 이 부분만 교체하면 됩니다.
 
 ### F03 구매 계획 저장 — 구현 필요 (`purchases` 앱)
 
-**모델 제안** (설계서 ERD 설명 기준)
+**모델 초안** (설계서 ERD 설명 기준, 아직 실행·마이그레이션하지 않은 제안입니다)
 
 ```python
 class PurchasePlan(models.Model):
@@ -144,6 +221,7 @@ class PurchasePlanItem(models.Model):
     unit_price_krw = models.DecimalField(max_digits=14, decimal_places=2)   # 저장 당시 kg당 단가
 ```
 
+- 아래 항목은 초안에 없으니 구현할 때 직접 채워야 합니다: `__str__`, `Meta`(정렬·인덱스), 금액 필드의 `MinValueValidator`, `status` 전이 규칙(완료된 계획은 수정 시 400), 본인 데이터만 보게 하는 권한 클래스, `GET /purchase-plans/summary/`를 `{id}` 경로보다 먼저 매칭되게 하는 `detail=False` 액션, 시리얼라이저와 URL 등록.
 - **저장 당시 단가를 복사해 둡니다.** 시세가 갱신돼도 계획의 예상 비용이 바뀌지 않아야 합니다(NF01).
 - 저장 시 서버가 `MarketPrice`에서 단가를 **다시 조회·계산**하고, 클라이언트가 보낸 `estimated_total_krw`와 다르면 409를 돌려줍니다.
 - `market`은 `PROTECT`로 두어 시장이 지워져 계획이 깨지지 않게 합니다.
