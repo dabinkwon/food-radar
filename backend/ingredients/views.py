@@ -29,6 +29,10 @@ LATEST_OBSERVATION_ORDER = (
 )
 
 
+# 직전 영업일을 찾을 때 거슬러 올라갈 최대 일수 (주말·연휴를 건너뛰기 위함)
+PREVIOUS_OBSERVATION_DAYS = 4
+
+
 def comparable_observations(observations, reference):
     return observations.filter(
         channel=reference.channel, unit=reference.unit, unit_size=reference.unit_size,
@@ -102,13 +106,16 @@ class IngredientPricesView(APIView):
             .select_related('market').order_by('market_id')
         )
 
-        # 같은 시장의 전날 관측값이 있고, 둘 다 kg 가격이 있을 때만 등락률을 계산한다.
+        # 같은 시장의 직전 영업일(가장 최근 이전 조사일) 값과 비교한다.
+        # 주말·공휴일은 조사가 없으므로 달력상 전날이 아니라 직전 관측값을 쓰고,
+        # 너무 오래된 값은 전일 대비로 보기 어려워 제외한다.
         previous_prices = {}
-        if reference.survey_date > date.min:
-            yesterday = reference.survey_date - timedelta(days=1)
-            previous_prices = dict(comparable.filter(
-                survey_date=yesterday, price_per_kg__gt=0
-            ).values_list('market_id', 'price_per_kg'))
+        window_start = reference.survey_date - timedelta(days=PREVIOUS_OBSERVATION_DAYS)
+        for market_id, previous_price in comparable.filter(
+            survey_date__lt=reference.survey_date, survey_date__gte=window_start,
+            price_per_kg__gt=0,
+        ).order_by('market_id', '-survey_date').values_list('market_id', 'price_per_kg'):
+            previous_prices.setdefault(market_id, previous_price)
 
         for price in prices:
             previous = previous_prices.get(price.market_id)
