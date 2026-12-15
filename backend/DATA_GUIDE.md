@@ -129,7 +129,10 @@ Market (시장)               market_code(unique, 외부 식별자), name, regio
 - 전일 대비 = 같은 시장의 **직전 조사일**(4일 이내) 값과 비교. 주말·연휴는 건너뜁니다.
 - 1개월·1년 대비는 수집 기간이 짧아 `null`입니다.
 
-### F02 시장 추천 — 구현 필요 (`recommendations` 앱)
+### F02 시장 추천 — 구현됨 (`recommendations` 앱)
+
+> 구현 위치: `recommendations/services.py`(계산), `serializers.py`(요청 검증), `views.py`, `urls.py`. 아래 코드는 설명용 요약이고 실제 동작은 이 파일들이 기준입니다.
+> 응답의 후보에는 설계서 항목 외에 화면용으로 `market_name`, 품목별 `ingredient_name`·`variety_name`·`grade_name`·`price_per_kg`·`line_total_krw`가 들어가고, 제외 시장에는 `market_name`이, 예산 초과 제외에는 `total_krw`가 추가로 들어갑니다. `budget_krw`를 생략하면 예산 제한 없이 정렬합니다.
 
 `POST /api/v1/recommendations/`
 
