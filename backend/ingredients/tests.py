@@ -323,21 +323,38 @@ class IngredientPriceAPITests(APITestCase):
         response = self.client.get(history, {'variant_id': self.variant.pk, 'market_id': 99999})
         self.assertEqual(response.status_code, 404)
 
-    def test_trends_return_matching_observation_date_only(self):
+    def test_trends_are_computed_from_comparable_market_prices(self):
         url = self.ingredient_url('ingredient-trends')
         variant = {'variant_id': self.variant.pk}
+        # 12-11 비교 가능한 시세는 1250·900원(평균 1075), 12-10은 1000원
         latest = self.client.get(url, variant)
         self.assertEqual(latest.status_code, 200)
         self.assertEqual(latest.json(), {
-            'survey_date': None, 'avg_price_per_kg': None, 'change_1d_pct': None,
-            'change_1w_pct': None, 'change_1m_pct': None,
+            'survey_date': self.latest_date.isoformat(), 'avg_price_per_kg': '1075.00',
+            'change_1d_pct': '7.50', 'change_1w_pct': None, 'change_1m_pct': None,
         })
+        # 비교할 과거 조사일이 없으면 등락률은 비워 둔다.
         old = self.client.get(url, variant | {'date': self.old_date})
         self.assertEqual(old.status_code, 200)
         self.assertEqual(old.json(), {
-            'survey_date': self.old_date.isoformat(), 'avg_price_per_kg': '850.00',
-            'change_1d_pct': '-1.25', 'change_1w_pct': '2.00', 'change_1m_pct': None,
+            'survey_date': self.old_date.isoformat(), 'avg_price_per_kg': '800.00',
+            'change_1d_pct': None, 'change_1w_pct': None, 'change_1m_pct': None,
         })
+
+    def test_trend_weekly_change_uses_observation_seven_to_ten_days_earlier(self):
+        variant = Variant.objects.create(
+            ingredient=self.ingredient, variety_code='08', variety_name='대서',
+            grade_code='04', grade_name='상품',
+        )
+        self.create_price(self.market, date(2026, 12, 4), 1000, variant=variant)
+        self.create_price(self.market, date(2026, 12, 11), 1200, variant=variant)
+
+        response = self.client.get(
+            self.ingredient_url('ingredient-trends'), {'variant_id': variant.pk},
+        )
+
+        self.assertEqual(response.json()['change_1w_pct'], '20.00')
+        self.assertIsNone(response.json()['change_1d_pct'])
 
     def test_trend_only_ingredient_keeps_its_actual_trend_date(self):
         response = self.client.get(
@@ -347,24 +364,15 @@ class IngredientPriceAPITests(APITestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()['survey_date'], self.old_date.isoformat())
 
-    def test_trends_require_the_same_channel_and_sale_unit_as_market_prices(self):
-        PriceTrend.objects.create(
-            variant=self.variant, survey_date=self.latest_date, channel=PriceChannel.WHOLESALE,
-            unit='kg', unit_size=10, average_price=9000, avg_price_per_kg=900,
-        )
-        PriceTrend.objects.create(
-            variant=self.variant, survey_date=self.latest_date, channel=PriceChannel.RETAIL,
-            unit='kg', unit_size=1, average_price=1550, avg_price_per_kg=1550,
-        )
+    def test_trends_use_only_prices_of_the_requested_channel_and_sale_unit(self):
         url = self.ingredient_url('ingredient-trends')
         params = {'variant_id': self.variant.pk, 'date': self.latest_date}
+        # 도매는 1250·900원(kg 단위 1), 소매는 1600원 한 건뿐이다.
         wholesale = self.client.get(url, params | {'channel': PriceChannel.WHOLESALE})
         retail = self.client.get(url, params | {'channel': PriceChannel.RETAIL})
-        self.assertEqual(wholesale.status_code, 200)
-        self.assertIsNone(wholesale.json()['survey_date'])
-        self.assertEqual(retail.status_code, 200)
-        self.assertEqual(retail.json()['survey_date'], self.latest_date.isoformat())
-        self.assertEqual(retail.json()['avg_price_per_kg'], '1550.00')
+        self.assertEqual(wholesale.json()['avg_price_per_kg'], '1075.00')
+        self.assertEqual(retail.json()['avg_price_per_kg'], '1600.00')
+        self.assertIsNone(retail.json()['change_1d_pct'])
 
     def test_summary_returns_one_latest_market_price_per_price_bearing_ingredient(self):
         response = self.client.get(reverse('ingredients:price-summary'))
