@@ -5,7 +5,6 @@ from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 # 도소매 구분코드 매핑
 CHANNEL_MAP = {
     '01': 'retail',
-    '02': 'wholesale',
 }
 
 

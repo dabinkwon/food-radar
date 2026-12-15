@@ -2,9 +2,8 @@ from django.db import models
 from django.core.validators import MinValueValidator
 
 
-# 가격 조사 구분
+# 가격 조사 구분 (서비스는 소매 시세만 사용)
 class PriceChannel(models.TextChoices):
-    WHOLESALE = 'wholesale', '도매'
     RETAIL = 'retail', '소매'
 
 # 식자재 기본 품목

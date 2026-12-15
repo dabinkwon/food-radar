@@ -102,7 +102,6 @@ class IngredientPriceAPITests(APITestCase):
         ):
             cls.create_price(cls.market, survey_date, price_per_kg)
 
-        cls.create_price(cls.market, cls.latest_date, 1600, channel=PriceChannel.RETAIL)
         cls.create_price(cls.other_market, cls.previous_date, 400, unit_size=10)
         cls.create_price(cls.other_market, cls.latest_date, 900)
         cls.create_price(cls.third_market, cls.latest_date, 100, unit='g')
@@ -110,7 +109,7 @@ class IngredientPriceAPITests(APITestCase):
 
         for variant in (cls.variant, cls.other_variant):
             PriceTrend.objects.create(
-                variant=variant, survey_date=cls.old_date, channel=PriceChannel.WHOLESALE,
+                variant=variant, survey_date=cls.old_date, channel=PriceChannel.RETAIL,
                 unit='kg', unit_size=1, average_price=850, avg_price_per_kg=850,
                 change_1d_pct=-1.25, change_1w_pct=2, change_1m_pct=None,
             )
@@ -119,7 +118,7 @@ class IngredientPriceAPITests(APITestCase):
     def create_price(cls, market, survey_date, price_per_kg, **overrides):
         fields = {
             'market': market, 'variant': cls.variant, 'survey_date': survey_date,
-            'channel': PriceChannel.WHOLESALE, 'unit': 'kg', 'unit_size': 1,
+            'channel': PriceChannel.RETAIL, 'unit': 'kg', 'unit_size': 1,
             'original_price': 5000, 'price_per_kg': price_per_kg,
         }
         MarketPrice.objects.create(**(fields | overrides))
@@ -172,7 +171,7 @@ class IngredientPriceAPITests(APITestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json(), {
             'survey_date': self.latest_date.isoformat(),
-            'channel': PriceChannel.WHOLESALE,
+            'channel': PriceChannel.RETAIL,
             'prices': [
                 {
                     'market_id': self.market.pk, 'market_name': '서울시장',
@@ -229,19 +228,15 @@ class IngredientPriceAPITests(APITestCase):
         self.assertEqual(price['prev_price_per_kg'], '1250.00')
         self.assertIsNone(price['change_1d_pct'])
 
-    def test_market_price_channel_market_and_region_filters_apply_before_date_selection(self):
+    def test_market_price_market_and_region_filters_apply_before_date_selection(self):
         new_date = date(2026, 12, 12)
-        self.create_price(self.market, new_date, 1800, channel=PriceChannel.RETAIL)
+        self.create_price(self.market, new_date, 1800)
         url = self.ingredient_url('ingredient-prices')
         variant = {'variant_id': self.variant.pk}
 
         latest = self.client.get(url, variant).json()
         self.assertEqual(latest['survey_date'], new_date.isoformat())
         self.assertEqual(latest['channel'], PriceChannel.RETAIL)
-
-        result = self.client.get(url, variant | {'channel': PriceChannel.WHOLESALE}).json()
-        self.assertEqual(result['survey_date'], self.latest_date.isoformat())
-        self.assertEqual(result['channel'], PriceChannel.WHOLESALE)
 
         for filters in ({'market_id': self.other_market.pk}, {'region': '2100'}, {'region': '부산'}):
             with self.subTest(filters=filters):
@@ -252,7 +247,9 @@ class IngredientPriceAPITests(APITestCase):
 
         filtered = self.client.get(url, variant | {'region': '2100', 'channel': PriceChannel.RETAIL})
         self.assertEqual(filtered.status_code, 200)
-        self.assertEqual(filtered.json(), {'survey_date': None, 'channel': 'retail', 'prices': []})
+        self.assertEqual(
+            [row['market_id'] for row in filtered.json()['prices']], [self.other_market.pk],
+        )
 
     def test_history_filters_the_inclusive_period_and_does_not_fill_gaps(self):
         url = self.ingredient_url('ingredient-price-history')
@@ -272,20 +269,17 @@ class IngredientPriceAPITests(APITestCase):
         no_data = self.client.get(url, params | {'from': '2026-01-01', 'to': '2026-07-01'})
         self.assertEqual(no_data.json(), {'market_id': self.market.pk, 'series': []})
 
-    def test_history_keeps_one_channel_and_pack_size(self):
+    def test_history_keeps_one_pack_size(self):
         url = self.ingredient_url('ingredient-price-history')
         variant = {'variant_id': self.variant.pk}
-        observations = (
-            (self.market, PriceChannel.RETAIL, '1600.00'),
-            (self.other_market, PriceChannel.WHOLESALE, '900.00'),
-        )
-        for market, channel, price in observations:
-            with self.subTest(market=market.pk, channel=channel):
-                response = self.client.get(url, variant | {'market_id': market.pk, 'channel': channel})
-                self.assertEqual(response.status_code, 200)
-                self.assertEqual(response.json()['series'], [{
-                    'survey_date': self.latest_date.isoformat(), 'price_per_kg': price,
-                }])
+        # 부산시장의 12-10 값은 10kg 포장이라 kg 포장인 12-11 값과 섞지 않는다.
+        response = self.client.get(url, variant | {
+            'market_id': self.other_market.pk, 'channel': PriceChannel.RETAIL,
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['series'], [{
+            'survey_date': self.latest_date.isoformat(), 'price_per_kg': '900.00',
+        }])
 
     def test_missing_or_invalid_query_parameters_return_400(self):
         prices = self.ingredient_url('ingredient-prices')
@@ -298,6 +292,7 @@ class IngredientPriceAPITests(APITestCase):
             (prices, variant | {'date': '2026-1-01'}, 'date'),
             (prices, variant | {'date': ''}, 'date'),
             (prices, variant | {'channel': '01'}, 'channel'),
+            (prices, variant | {'channel': 'wholesale'}, 'channel'),
             (prices, variant | {'market_id': 'wrong'}, 'market_id'),
             (history, variant, 'market_id'),
             (history, history_params | {'from': '2026-12-12', 'to': '2026-12-02'}, 'to'),
@@ -364,15 +359,12 @@ class IngredientPriceAPITests(APITestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()['survey_date'], self.old_date.isoformat())
 
-    def test_trends_use_only_prices_of_the_requested_channel_and_sale_unit(self):
+    def test_trends_use_only_prices_of_the_same_sale_unit(self):
         url = self.ingredient_url('ingredient-trends')
         params = {'variant_id': self.variant.pk, 'date': self.latest_date}
-        # 도매는 1250·900원(kg 단위 1), 소매는 1600원 한 건뿐이다.
-        wholesale = self.client.get(url, params | {'channel': PriceChannel.WHOLESALE})
-        retail = self.client.get(url, params | {'channel': PriceChannel.RETAIL})
-        self.assertEqual(wholesale.json()['avg_price_per_kg'], '1075.00')
-        self.assertEqual(retail.json()['avg_price_per_kg'], '1600.00')
-        self.assertIsNone(retail.json()['change_1d_pct'])
+        # 같은 날 kg 단위 시세는 1250·900원이고 g 단위 시세는 평균에 섞지 않는다.
+        response = self.client.get(url, params | {'channel': PriceChannel.RETAIL})
+        self.assertEqual(response.json()['avg_price_per_kg'], '1075.00')
 
     def test_summary_returns_one_latest_market_price_per_price_bearing_ingredient(self):
         response = self.client.get(reverse('ingredients:price-summary'))

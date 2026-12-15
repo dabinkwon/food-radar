@@ -43,7 +43,7 @@ Market (시장)               market_code(unique, 외부 식별자), name, regio
 
 ### 필드 상세
 
-**공통 선택값** — `PriceChannel(TextChoices)`: `wholesale`(도매), `retail`(소매). 이 데이터는 `retail`만 있습니다.
+**공통 선택값** — `PriceChannel(TextChoices)`: `retail`(소매) 하나뿐입니다. 서울에는 같은 품종을 파는 도매시장이 1곳뿐이라 비교가 안 되어 도매는 제거했습니다(`0002_retail_only_channel` 마이그레이션).
 
 **Ingredient** (식자재)
 
