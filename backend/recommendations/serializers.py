@@ -3,6 +3,7 @@ from decimal import Decimal
 from rest_framework import serializers
 
 from ingredients.models import Market, PriceChannel, Variant
+from ingredients.services.targets import SEOUL_REGION_CODE
 
 MAX_ITEMS = 30
 
@@ -22,7 +23,8 @@ class TransportCostSerializer(serializers.Serializer):
 class RecommendationRequestSerializer(serializers.Serializer):
     survey_date = serializers.DateField(required=False, input_formats=['%Y-%m-%d'])
     channel = serializers.ChoiceField(choices=PriceChannel.choices, default=PriceChannel.RETAIL)
-    region_code = serializers.CharField(max_length=100)
+    # 수집한 시장이 서울뿐이라 생략하면 서울로 본다.
+    region_code = serializers.CharField(max_length=100, default=SEOUL_REGION_CODE)
     budget_krw = serializers.IntegerField(min_value=0, required=False, allow_null=True)
     items = RecommendationItemSerializer(many=True, allow_empty=False, max_length=MAX_ITEMS)
     transport_costs = TransportCostSerializer(many=True, required=False)

@@ -121,6 +121,15 @@ class RecommendationCalculationTests(RecommendationSetupMixin, TestCase):
         self.assertEqual([e['market_name'] for e in excluded], ['바'])
         self.assertEqual(excluded[0]['missing_variant_ids'], [self.potato.pk, self.onion.pk])
 
+    def test_region_defaults_to_seoul_when_omitted(self):
+        other = Market.objects.create(name='부산', market_code='부산', region_code='2100', region_name='부산')
+        self.add_price(other, self.potato, 100, self.latest)
+        self.add_price(other, self.onion, 100, self.latest)
+        body = self.body()
+        del body['region_code']
+        data = self.post(body).json()
+        self.assertEqual([c['market_name'] for c in data['candidates']], ['나', '가', '다'])
+
     def test_region_can_be_given_as_name_and_other_regions_are_ignored(self):
         other = Market.objects.create(name='부산', market_code='부산', region_code='2100', region_name='부산')
         self.add_price(other, self.potato, 100, self.latest)
@@ -223,14 +232,12 @@ class RecommendationValidationTests(RecommendationSetupMixin, TestCase):
                 self.assertEqual(response.status_code, 400)
                 self.assertIn(field, response.json())
 
-    def test_required_fields(self):
-        for field in ('region_code', 'items'):
-            with self.subTest(field=field):
-                body = self.valid()
-                del body[field]
-                response = self.post(body)
-                self.assertEqual(response.status_code, 400)
-                self.assertIn(field, response.json())
+    def test_items_are_required(self):
+        body = self.valid()
+        del body['items']
+        response = self.post(body)
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('items', response.json())
 
     def test_too_many_items_are_rejected(self):
         items = [{'variant_id': self.variant.pk + i, 'quantity_kg': 1} for i in range(31)]
