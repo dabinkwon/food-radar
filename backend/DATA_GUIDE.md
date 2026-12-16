@@ -193,7 +193,9 @@ candidates.sort()                                 # 총액 오름차순, 상위 
 - 위 조사일 선택 코드는 현재 DB(감자·양파·대파, 서울 소매)로 실행해 `2026-12-14`가 나오는 것을 확인했습니다. 나머지 코드는 흐름을 보여 주는 초안입니다.
 - 프런트의 `stores/recommendation.js`의 `result`가 같은 계산을 mock으로 하고 있어, API 연동 시 이 부분만 교체하면 됩니다.
 
-### F03 구매 계획 저장 — 구현 필요 (`purchases` 앱)
+### F03 구매 계획 저장 — 구현됨 (`purchases` 앱)
+
+> 구현 위치: `purchases/models.py`, `services.py`(단가 재계산·완료 처리), `serializers.py`, `views.py`(`PurchasePlanViewSet`), `urls.py` (`/api/v1/purchase-plans/`). 아래 모델 초안과 달리 실제 코드는 `price_per_kg`·`line_total_krw`를 품목에 저장하고, 완료 계획에 구매일·실제 지출이 있는지 DB 제약(`completed_plan_has_actual_spend`)으로도 막습니다. 실제 동작은 이 파일들이 기준입니다.
 
 **모델 초안** (설계서 ERD 설명 기준, 아직 실행·마이그레이션하지 않은 제안입니다)
 
@@ -229,7 +231,9 @@ class PurchasePlanItem(models.Model):
 - 저장 시 서버가 `MarketPrice`에서 단가를 **다시 조회·계산**하고, 클라이언트가 보낸 `estimated_total_krw`와 다르면 409를 돌려줍니다.
 - `market`은 `PROTECT`로 두어 시장이 지워져 계획이 깨지지 않게 합니다.
 
-### F04 완료·월별 지출
+### F04 완료·월별 지출 — 구현됨
+
+> 월별 요약(`summary/?month=YYYY-MM`)은 설계서 항목(`actual_spend_krw`, `completed_count`) 외에 화면용 `estimated_spend_krw`(같은 달 완료 건의 예상 지출)와 `pending_count`(구매 예정 전체 건수)를 돌려줍니다.
 
 - `PATCH /purchase-plans/{id}/` : `status=completed`, `purchased_at`, `actual_total_krw` 저장. 이미 완료된 계획은 400.
 - 이 기능은 수집 데이터(시세)를 쓰지 않습니다.
