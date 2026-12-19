@@ -150,6 +150,12 @@ AT_PRICE_FLUCTUATION_API_KEY = os.getenv('AT_PRICE_FLUCTUATION_API_KEY')
 
 GMS_API_KEY = os.getenv('GMS_API_KEY')
 
+# 영수증 인식에 쓰는 SSAFY GMS(OpenAI 호환) 설정
+GMS_BASE_URL = os.getenv(
+    'GMS_BASE_URL', 'https://gms.ssafy.io/gmsapi/api.openai.com/v1'
+)
+GMS_RECEIPT_MODEL = os.getenv('GMS_RECEIPT_MODEL', 'gpt-4o')
+
 CORS_ALLOWED_ORIGINS = [
     'http://localhost:5173',
     'http://127.0.0.1:5173',
