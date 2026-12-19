@@ -4,6 +4,7 @@ from django.db.models import Count, Sum
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
+from rest_framework.parsers import MultiPartParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
@@ -14,6 +15,7 @@ from .serializers import (
     PurchasePlanDetailSerializer,
     PurchasePlanListSerializer,
 )
+from .receipt import analyze_receipt
 from .services import complete_plan, create_plan
 
 MONTH_PATTERN = re.compile(r'^(\d{4})-(0[1-9]|1[0-2])$')
@@ -97,3 +99,18 @@ class PurchasePlanViewSet(
             'estimated_spend_krw': done['estimated'] or 0,
             'pending_count': plans.filter(status=PurchasePlan.Status.PLANNED).count(),
         })
+
+    @action(
+        detail=True, methods=['post'], url_path='receipt',
+        parser_classes=[MultiPartParser],
+    )
+    def receipt(self, request, pk=None):
+        """영수증 사진을 AI로 읽어 구매일·총액 후보를 돌려준다. 이미지와 결과는 저장하지 않는다."""
+        plan = self.get_object()
+        if plan.status == PurchasePlan.Status.COMPLETED:
+            raise ValidationError({'detail': '이미 완료된 계획은 수정할 수 없습니다.'})
+
+        image = request.FILES.get('image')
+        if image is None:
+            raise ValidationError({'image': '영수증 이미지를 올려 주세요.'})
+        return Response(analyze_receipt(image))
