@@ -250,8 +250,12 @@ PurchasePlan.objects.filter(
 - 대표 시세: 기존 `GET /prices/summary/` 재사용.
 - 로그인 시 최근 계획·이번 달 지출: 위 `PurchasePlan` 집계 재사용.
 
-### F10 영수증 인식
-- 수집 데이터와 무관합니다. 이미지를 메모리에서 GMS API로 보내 `{purchased_at, total_krw, store_name, items}`를 받아 반환하고, 사용자가 확인한 값으로 F04 완료 API를 호출합니다.
+### F10 영수증 인식 — 구현됨 (`purchases/receipt.py`)
+- `POST /api/v1/purchase-plans/{id}/receipt/` (multipart `image`, jpg·png, 5MB 이하). 수집 데이터(시세)와는 무관합니다.
+- 이미지는 서버 메모리에서만 처리합니다: 형식 검증(파일 내용 기준) → 방향 보정·2000px로 축소 → GMS(OpenAI 호환) 비전 모델 호출 → 응답 검증. 이미지와 결과는 저장하지 않고, 인식 결과로 계획을 바꾸지도 않습니다(사용자가 확인한 값으로 완료 처리 PATCH를 호출).
+- 응답: `{purchased_at, total_krw, store_name, items:[{name, amount_krw}]}`. 구매일을 못 읽었거나 미래 날짜면 `purchased_at`은 `null`입니다.
+- 오류: 413(용량), 415(형식), 422(총액을 못 읽음), 502(AI 호출 실패), 완료된 계획은 400, 남의 계획은 404.
+- 설정: `GMS_API_KEY`(필수), `GMS_BASE_URL`, `GMS_RECEIPT_MODEL`(기본 `gpt-4o`)은 환경변수로 바꿀 수 있습니다.
 
 ### F11·F12 커뮤니티
 - `Post.market = ForeignKey('ingredients.Market', null=True, blank=True, on_delete=SET_NULL)` : 시장 태그는 `Market`을 그대로 참조합니다. 태그 후보는 `GET /markets/`.
