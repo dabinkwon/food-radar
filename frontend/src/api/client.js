@@ -1,0 +1,18 @@
+import axios from 'axios'
+
+export const api = axios.create({
+  baseURL: import.meta.env.VITE_API_BASE_URL || '/api/v1/',
+  timeout: 10000,
+})
+
+export function tokenHeaders(token) {
+  return { Authorization: `Token ${token}` }
+}
+
+export async function get(path, { params, signal, token } = {}) {
+  const response = await api.get(path, {
+    params, signal,
+    headers: token ? tokenHeaders(token) : undefined,
+  })
+  return response.data
+}
