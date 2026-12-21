@@ -1,4 +1,4 @@
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { defineStore } from 'pinia'
 import { getIngredient, getIngredients, getMarkets } from '../api/ingredients'
 import { postRecommendation } from '../api/recommendations'
@@ -51,13 +51,40 @@ function buildResult(response, snapshot) {
   }
 }
 
+// 새로고침해도 입력과 결과가 사라지지 않도록 브라우저에 임시로 보관한다.
+// 입력(품목·예산·운송비)은 다음에 다시 와도 쓰도록 localStorage에, 결과는 시세가 바뀔 수 있어 탭을 닫으면 지워지도록 sessionStorage에 둔다.
+const INPUT_KEY = 'food-radar.recommendation.input.v1'
+const RESULT_KEY = 'food-radar.recommendation.result.v1'
+
+function readSaved(storage, key) {
+  try {
+    return JSON.parse(storage.getItem(key) || 'null')
+  } catch {
+    return null
+  }
+}
+function writeSaved(storage, key, value) {
+  try {
+    storage.setItem(key, JSON.stringify(value))
+  } catch {
+    // 저장 공간이 없거나 막혀 있어도 화면은 그대로 동작해야 한다.
+  }
+}
+// 저장된 품목이 우리가 기대하는 모양일 때만 되살린다.
+const validItem = (item) =>
+  item && Number.isInteger(item.ingredientId) && Number.isInteger(item.variantId) && Array.isArray(item.ingredient?.variants)
+
 export const useRecommendationStore = defineStore('recommendation', () => {
+  const savedInput = readSaved(localStorage, INPUT_KEY)
+  const savedResult = readSaved(sessionStorage, RESULT_KEY)
+
   // 입력 상태
-  const items = ref([])
+  const items = ref(Array.isArray(savedInput?.items) ? savedInput.items.filter(validItem) : [])
   const regionId = ref(SEOUL_REGION_CODE)
-  const budget = ref(40000)
+  // 예산은 선택이다. 비워 두면 제한 없이 비교한다.
+  const budget = ref(savedInput?.budget > 0 ? savedInput.budget : null)
   const channel = ref('retail')
-  const fees = ref({}) // { [marketId]: 원 | null }
+  const fees = ref(savedInput?.fees && typeof savedInput.fees === 'object' ? savedInput.fees : {}) // { [marketId]: 원 | null }
 
   // 서버에서 받아 둘 선택지
   const ingredients = ref([])
@@ -65,7 +92,7 @@ export const useRecommendationStore = defineStore('recommendation', () => {
   const catalogState = ref('idle') // idle | loading | ready | error
 
   // 추천 결과
-  const result = ref(null)
+  const result = ref(savedResult?.compared ? savedResult : null)
   const submitting = ref(false)
 
   const region = computed(() => REGIONS.find((r) => r.id === regionId.value))
@@ -80,9 +107,13 @@ export const useRecommendationStore = defineStore('recommendation', () => {
   const errors = computed(() => ({
     items: items.value.length === 0 ? '장볼 품목을 한 가지 이상 추가해 주세요.' : '',
     kg: items.value.some((item) => !(item.kg > 0)) ? '수량은 0보다 커야 해요.' : '',
-    budget: !(budget.value > 0) ? '예산을 입력해 주세요.' : '',
   }))
-  const isValid = computed(() => !errors.value.items && !errors.value.kg && !errors.value.budget)
+  const isValid = computed(() => !errors.value.items && !errors.value.kg)
+
+  watch([items, budget, fees, channel], () => {
+    writeSaved(localStorage, INPUT_KEY, { items: items.value, budget: budget.value, fees: fees.value })
+  }, { deep: true })
+  watch(result, (value) => writeSaved(sessionStorage, RESULT_KEY, value), { deep: true })
 
   // 품목과 시장 목록을 한 번만 받아 온다. 실패하면 다시 호출할 수 있다.
   async function loadCatalog() {
@@ -101,19 +132,29 @@ export const useRecommendationStore = defineStore('recommendation', () => {
   }
 
   // 품종·등급은 식자재 상세에 있어서 품목을 추가할 때 받아 온다. 실패하면 예외를 던진다.
-  async function addItem(ingredientId) {
-    if (items.value.some((item) => item.ingredientId === ingredientId)) return
+  // preferredVariantId: 시세 조회에서 보던 품종을 그대로 담고 싶을 때 준다. 비교할 수 없는 품종이면 다른 품종으로 담는다.
+  // 반환: status는 added(담음) | exists(이미 있어 품종만 맞춤) | unavailable(비교할 수 있는 품종이 없음),
+  //      variantFallback은 원하는 품종 대신 다른 품종으로 담았다는 뜻
+  async function addItem(ingredientId, preferredVariantId) {
     const detail = await getIngredient(ingredientId, undefined, { comparable: true })
-    if (items.value.some((item) => item.ingredientId === ingredientId) || !detail.variants.length) return
+    if (!detail.variants.length) return { status: 'unavailable', variantFallback: false }
+
+    const variants = detail.variants.map((v) => ({ id: v.id, label: variantLabel(v) }))
+    const preferred = variants.find((v) => v.id === preferredVariantId)
+    const variantFallback = preferredVariantId != null && !preferred
+
+    const existing = items.value.find((item) => item.ingredientId === ingredientId)
+    if (existing) {
+      if (preferred) existing.variantId = preferred.id
+      return { status: 'exists', variantFallback }
+    }
     items.value.push({
       ingredientId: detail.id,
-      variantId: detail.variants[0].id,
+      variantId: (preferred ?? variants[0]).id,
       kg: 1,
-      ingredient: {
-        id: detail.id, name: detail.name, image: null, tone: 'neutral',
-        variants: detail.variants.map((v) => ({ id: v.id, label: variantLabel(v) })),
-      },
+      ingredient: { id: detail.id, name: detail.name, image: null, tone: 'neutral', variants },
     })
+    return { status: 'added', variantFallback }
   }
   function removeItem(ingredientId) {
     items.value = items.value.filter((item) => item.ingredientId !== ingredientId)
@@ -126,7 +167,7 @@ export const useRecommendationStore = defineStore('recommendation', () => {
     try {
       const snapshot = {
         rows: items.value.map((item) => ({ ...item, ingredient: { ...item.ingredient } })),
-        budget: budget.value,
+        budget: budget.value ?? 0,
         channel: channel.value,
         regionCode: regionId.value,
         regionName: region.value.name,
@@ -135,7 +176,7 @@ export const useRecommendationStore = defineStore('recommendation', () => {
       const response = await postRecommendation({
         channel: channel.value,
         region_code: regionId.value,
-        budget_krw: budget.value,
+        ...(budget.value > 0 ? { budget_krw: budget.value } : {}),
         items: items.value.map((item) => ({ variant_id: item.variantId, quantity_kg: item.kg })),
         transport_costs: candidateMarkets.value
           .filter((m) => fees.value[m.id] != null)

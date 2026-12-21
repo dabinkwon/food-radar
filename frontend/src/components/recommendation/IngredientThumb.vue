@@ -23,14 +23,17 @@ defineProps({
   height: var(--size);
   place-items: center;
   overflow: hidden;
-  border-radius: calc(var(--size) * 0.22);
-  background: var(--color-neutral-soft);
-  color: var(--color-text);
-  font-size: calc(var(--size) * 0.42);
-  font-weight: 800;
+  border: 2px solid var(--ink, #191c1b);
+  border-radius: calc(var(--size) * 0.2);
+  background: var(--paper-deep, var(--color-neutral-soft));
+  box-shadow: 2px 2px 0 rgb(42 31 23 / 0.22);
+  color: var(--ink, var(--color-text));
+  font-family: var(--font-display, inherit);
+  font-size: calc(var(--size) * 0.46);
+  font-weight: 400;
 }
 .thumb img { width: 100%; height: 100%; object-fit: cover; }
-.thumb--green { background: #dfeae5; color: var(--color-primary-hover); }
-.thumb--amber { background: var(--color-warning-soft); color: var(--color-warning); }
-.thumb--sand { background: #efe9dc; color: #6b5a33; }
+.thumb--green { background: #dcead7; }
+.thumb--amber { background: #f9e4b8; }
+.thumb--sand { background: #efe3c8; }
 </style>
