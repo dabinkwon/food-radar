@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import IngredientLine from '../components/recommendation/IngredientLine.vue'
 import MoneyInput from '../components/recommendation/MoneyInput.vue'
 import PlanStatusBadge from '../components/purchase/PlanStatusBadge.vue'
@@ -10,24 +10,30 @@ import UiCard from '../components/ui/UiCard.vue'
 import UiEmptyState from '../components/ui/UiEmptyState.vue'
 import UiField from '../components/ui/UiField.vue'
 import UiIcon from '../components/ui/UiIcon.vue'
-import { mockRecognizeReceipt } from '../data/purchaseMock'
+import { useAuthStore } from '../stores/auth'
 import { usePurchaseStore } from '../stores/purchases'
 import { useToastStore } from '../stores/toast'
+import { apiErrorMessage } from '../utils/errors'
 import { dotted, spendGap, todayISO, won } from '../utils/format'
 
 const props = defineProps({ id: { type: [String, Number], required: true } })
 
+const auth = useAuthStore()
 const store = usePurchaseStore()
 const toast = useToastStore()
 
-const plan = computed(() => store.byId(props.id))
+// 계획은 서버에서 받아 온다. state: loading | ready | notfound | error | login
+const plan = ref(null)
+const state = ref('loading')
+const retry = ref(0)
 const done = computed(() => plan.value?.status === 'completed')
 const today = todayISO()
 
 // 입력값: 영수증을 읽으면 채워지고, 사용자가 고칠 수 있다.
-const purchasedAt = ref(plan.value?.purchasedAt ?? today)
-const actualTotal = ref(plan.value?.actualTotal ?? null)
+const purchasedAt = ref(today)
+const actualTotal = ref(null)
 const submitted = ref(false)
+const saving = ref(false)
 
 // 영수증: state는 idle | reading | read | failed. 사진은 미리보기로만 쓰고 서버에 저장하지 않는다.
 const MAX_BYTES = 5 * 1024 * 1024
@@ -40,26 +46,61 @@ function clearPreview() {
 }
 onBeforeUnmount(clearPreview)
 
+watch([() => props.id, () => auth.isAuthenticated, () => auth.restoring, retry], async ([id, loggedIn, restoring], _previous, onCleanup) => {
+  const controller = new AbortController()
+  onCleanup(() => controller.abort())
+  clearPreview()
+  receipt.value = blankReceipt()
+  submitted.value = false
+  plan.value = null
+  if (!loggedIn) {
+    state.value = restoring ? 'loading' : 'login'
+    return
+  }
+  state.value = 'loading'
+  try {
+    const loaded = await store.loadPlan(id, controller.signal)
+    if (controller.signal.aborted) return
+    plan.value = loaded
+    purchasedAt.value = loaded.purchasedAt ?? today
+    actualTotal.value = loaded.actualTotal
+    state.value = 'ready'
+  } catch (error) {
+    if (controller.signal.aborted) return
+    state.value = error.response?.status === 404 ? 'notfound' : 'error'
+  }
+}, { immediate: true })
+
 function failReceipt(file, error) {
   receipt.value = { ...blankReceipt(), state: 'failed', name: file.name, error }
 }
 
+const RECEIPT_ERRORS = {
+  413: '사진이 5MB보다 커요. 더 작은 사진을 올리거나 직접 입력해 주세요.',
+  415: 'JPG 또는 PNG 사진만 올릴 수 있어요. 아래에 직접 입력해 주세요.',
+  422: '영수증에서 총액을 찾지 못했어요. 더 선명한 사진을 올리거나 아래에 직접 입력해 주세요.',
+  502: '영수증 분석 서비스에 연결하지 못했어요. 잠시 후 다시 올리거나 아래에 직접 입력해 주세요.',
+}
+
 async function upload(file) {
   clearPreview()
-  if (!['image/jpeg', 'image/png'].includes(file.type)) return failReceipt(file, 'JPG 또는 PNG 사진만 올릴 수 있어요. 아래에 직접 입력해 주세요.')
-  if (file.size > MAX_BYTES) return failReceipt(file, '사진이 5MB보다 커요. 더 작은 사진을 올리거나 직접 입력해 주세요.')
+  if (!['image/jpeg', 'image/png'].includes(file.type)) return failReceipt(file, RECEIPT_ERRORS[415])
+  if (file.size > MAX_BYTES) return failReceipt(file, RECEIPT_ERRORS[413])
 
+  const planId = plan.value.id
   receipt.value = { ...blankReceipt(), state: 'reading', name: file.name, preview: URL.createObjectURL(file) }
   try {
-    const read = await mockRecognizeReceipt(plan.value) // API 연결 시 영수증 분석 호출로 교체
+    const read = await store.readReceipt(planId, file)
+    if (plan.value?.id !== planId) return
     receipt.value.storeName = read.storeName
     receipt.value.items = read.items
     receipt.value.state = 'read'
-    purchasedAt.value = read.purchasedAt
+    if (read.purchasedAt) purchasedAt.value = read.purchasedAt // 못 읽었으면 지금 값을 그대로 둔다.
     actualTotal.value = read.total
-  } catch {
+  } catch (error) {
+    if (plan.value?.id !== planId) return
     receipt.value.state = 'failed'
-    receipt.value.error = '영수증을 읽지 못했어요. 아래에 직접 입력해 주세요.'
+    receipt.value.error = RECEIPT_ERRORS[error.response?.status] ?? '영수증을 읽지 못했어요. 아래에 직접 입력해 주세요.'
   }
 }
 const totalMismatch = computed(() => receipt.value.state === 'read' && actualTotal.value > 0 && actualTotal.value !== readTotal.value)
@@ -71,17 +112,31 @@ const errors = computed(() => ({
 const gap = computed(() => (plan.value && actualTotal.value > 0 ? spendGap(actualTotal.value, plan.value.estimatedTotal) : null))
 const doneGap = computed(() => (done.value ? spendGap(plan.value.actualTotal, plan.value.estimatedTotal) : null))
 
-function save() {
+async function save() {
   submitted.value = true
-  if (errors.value.date || errors.value.total) return
-  if (store.complete(plan.value.id, { purchasedAt: purchasedAt.value, actualTotal: actualTotal.value })) {
+  if (errors.value.date || errors.value.total || saving.value) return
+  saving.value = true
+  try {
+    await store.complete(plan.value.id, { purchasedAt: purchasedAt.value, actualTotal: actualTotal.value })
+    plan.value = await store.loadPlan(plan.value.id)
     toast.success('구매 완료로 저장했어요. 구매 관리에 반영됐어요.')
+  } catch (error) {
+    toast.error(apiErrorMessage(error, '구매 완료로 저장하지 못했어요. 잠시 후 다시 시도해 주세요.'))
+  } finally {
+    saving.value = false
   }
 }
 </script>
 
 <template>
-  <UiEmptyState v-if="!plan" title="구매 계획을 찾을 수 없어요" description="삭제됐거나 내 계획이 아닐 수 있어요." icon="search">
+  <UiEmptyState v-if="state === 'loading'" title="구매 계획을 불러오는 중이에요" description="잠시만 기다려 주세요." icon="basket" />
+  <UiEmptyState v-else-if="state === 'login'" title="로그인이 필요해요" description="구매 계획은 내 계정에서만 볼 수 있어요. 홈에서 로그인해 주세요." icon="basket">
+    <UiButton :to="{ name: 'home' }">홈에서 로그인하기</UiButton>
+  </UiEmptyState>
+  <UiEmptyState v-else-if="state === 'error'" title="구매 계획을 불러오지 못했어요" description="잠시 후 다시 시도해 주세요." icon="search">
+    <UiButton @click="retry++">다시 시도</UiButton>
+  </UiEmptyState>
+  <UiEmptyState v-else-if="state === 'notfound'" title="구매 계획을 찾을 수 없어요" description="삭제됐거나 내 계획이 아닐 수 있어요." icon="search">
     <UiButton :to="{ name: 'purchases' }">구매 관리로 돌아가기</UiButton>
   </UiEmptyState>
 
@@ -112,7 +167,7 @@ function save() {
               </tr>
             </thead>
             <tbody>
-              <tr v-for="row in plan.items" :key="row.name">
+              <tr v-for="row in plan.items" :key="row.variantId">
                 <th scope="row">
                   <IngredientLine :name="row.name" :image="row.image" :tone="row.tone" :size="40" :sub="row.variantLabel" />
                 </th>
@@ -175,7 +230,7 @@ function save() {
               <span>예상 대비</span><strong>{{ gap.text }}</strong>
             </p>
 
-            <UiButton type="submit" block :disabled="receipt.state === 'reading'">구매 완료로 저장</UiButton>
+            <UiButton type="submit" block :disabled="receipt.state === 'reading' || saving">{{ saving ? '저장하는 중…' : '구매 완료로 저장' }}</UiButton>
             <p class="note">영수증 사진은 서버에 저장하지 않아요. 완료 후에는 내역을 수정할 수 없어요.</p>
             <UiButton :to="{ name: 'purchases' }" variant="ghost" block class="later">나중에 기록할게요</UiButton>
           </form>

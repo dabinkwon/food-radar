@@ -200,6 +200,11 @@ class ReadPlanTests(PurchasePlanTestCase):
         self.assertIsNone(data[0]['actual_total_krw'])
         self.assertIsNone(data[0]['purchased_at'])
 
+    def test_list_includes_item_names(self):
+        self.make_plan()
+        data = self.client.get(BASE, **self.auth()).json()
+        self.assertEqual(data[0]['item_names'], [self.potato.ingredient.name])
+
     def test_detail_returns_items_with_saved_prices(self):
         plan = self.make_plan()
         data = self.client.get(f'{BASE}{plan.pk}/', **self.auth()).json()

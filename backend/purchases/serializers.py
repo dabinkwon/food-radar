@@ -81,12 +81,18 @@ class PurchasePlanItemSerializer(serializers.ModelSerializer):
 
 class PurchasePlanListSerializer(serializers.ModelSerializer):
     market_name = serializers.CharField(source='market.name', read_only=True)
+    # 목록에서 "양파 외 2품목"처럼 보여 주기 위한 품목명 (저장 순서)
+    item_names = serializers.SerializerMethodField()
+
+    def get_item_names(self, plan):
+        return [item.variant.ingredient.name for item in plan.items.all()]
 
     class Meta:
         model = PurchasePlan
         fields = (
             'id', 'market_id', 'market_name', 'status', 'survey_date',
             'estimated_total_krw', 'actual_total_krw', 'created_at', 'purchased_at',
+            'item_names',
         )
 
 
