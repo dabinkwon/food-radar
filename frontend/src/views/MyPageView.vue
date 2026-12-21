@@ -1,11 +1,12 @@
 <script setup>
 import { computed, reactive, ref, watch } from 'vue'
 import PurchaseOverview from '../components/home/PurchaseOverview.vue'
-import PageHeading from '../components/ui/PageHeading.vue'
+import MarketHeading from '../components/market/MarketHeading.vue'
+import MarketPage from '../components/market/MarketPage.vue'
+import PaperNote from '../components/market/PaperNote.vue'
+import StickerButton from '../components/market/StickerButton.vue'
 import UiAlert from '../components/ui/UiAlert.vue'
 import UiAvatar from '../components/ui/UiAvatar.vue'
-import UiButton from '../components/ui/UiButton.vue'
-import UiCard from '../components/ui/UiCard.vue'
 import UiField from '../components/ui/UiField.vue'
 import { useAuthStore } from '../stores/auth'
 import { useToastStore } from '../stores/toast'
@@ -49,10 +50,10 @@ async function saveProfile() {
 </script>
 
 <template>
-  <div v-if="auth.account">
-    <PageHeading title="마이페이지" />
+  <MarketPage v-if="auth.account">
+    <MarketHeading level="h1" title="마이페이지" note="내 정보와 이번 달 지출을 한곳에서 확인해요." />
     <div class="profile-layout">
-      <UiCard as="section" aria-label="내 프로필" class="profile-card">
+      <PaperNote as="section" tape aria-label="내 프로필" class="profile-card">
         <div class="profile-card__identity">
           <UiAvatar :name="auth.account.nickname || auth.account.username" size="large" />
           <div>
@@ -73,25 +74,25 @@ async function saveProfile() {
           </UiField>
           <UiAlert v-if="errors.message" tone="danger">{{ errors.message }}</UiAlert>
           <div class="profile-actions">
-            <UiButton type="submit" :loading="saving" :disabled="busy || !changed">프로필 저장</UiButton>
-            <UiButton variant="outline" :loading="loggingOut" :disabled="busy" @click="$emit('logout')">로그아웃</UiButton>
+            <StickerButton type="submit" :disabled="busy || !changed">{{ saving ? '저장하는 중…' : '프로필 저장' }}</StickerButton>
+            <StickerButton variant="ghost" :disabled="busy" @click="$emit('logout')">{{ loggingOut ? '로그아웃하는 중…' : '로그아웃' }}</StickerButton>
           </div>
         </form>
-      </UiCard>
+      </PaperNote>
 
       <PurchaseOverview profile />
     </div>
-  </div>
+  </MarketPage>
 </template>
 
 <style scoped>
-.profile-layout { display: grid; grid-template-columns: minmax(280px, 0.95fr) minmax(0, 2.1fr); gap: 24px; align-items: start; }
-.profile-card { padding: clamp(20px, 2.5vw, 28px); }
-.profile-card__identity { display: flex; align-items: center; gap: 16px; margin-bottom: 22px; }
-.profile-card__identity h2 { margin: 0; font-size: 22px; overflow-wrap: anywhere; }
-.profile-card__identity p { margin: 4px 0 0; color: var(--color-muted); font-size: 14px; }
-.profile-form { display: grid; gap: 16px; }
-.profile-actions { display: grid; grid-template-columns: 1fr auto; gap: 10px; }
-.profile-actions :deep(.ui-button) { min-height: 46px; }
+.profile-layout { display: grid; grid-template-columns: minmax(300px, 0.95fr) minmax(0, 2.1fr); gap: 30px; align-items: start; margin-top: 4px; }
+.profile-card { padding: clamp(24px, 2.8vw, 32px); }
+.profile-card__identity { display: flex; align-items: center; gap: 16px; margin-bottom: 24px; }
+.profile-card__identity h2 { margin: 0; font-family: var(--font-display); font-size: 26px; font-weight: 400; overflow-wrap: anywhere; }
+.profile-card__identity p { margin: 4px 0 0; color: var(--ink-soft); font-size: 14px; }
+.profile-form { display: grid; gap: 18px; }
+.profile-actions { display: grid; grid-template-columns: 1fr auto; gap: 12px; margin-top: 4px; }
 @media (max-width: 920px) { .profile-layout { grid-template-columns: 1fr; } }
+@media (max-width: 440px) { .profile-actions { grid-template-columns: 1fr; } }
 </style>

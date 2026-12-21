@@ -4,7 +4,7 @@ import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { registerAccount } from '../api/accounts'
 import AccountForm from '../components/accounts/AccountForm.vue'
 import UiAlert from '../components/ui/UiAlert.vue'
-import UiButton from '../components/ui/UiButton.vue'
+import StickerButton from '../components/market/StickerButton.vue'
 import UiField from '../components/ui/UiField.vue'
 import { useToastStore } from '../stores/toast'
 import { accountFormErrors } from '../utils/auth'
@@ -59,7 +59,7 @@ async function submit() {
       <input v-model.trim="form.store_name" v-bind="controlAttrs" name="store_name" autocomplete="organization" maxlength="100" :disabled="submitting" placeholder="예시) 소담식당">
     </UiField>
     <UiAlert v-if="errors.message" tone="danger">{{ errors.message }}</UiAlert>
-    <UiButton type="submit" block :loading="submitting">가입하기</UiButton>
+    <StickerButton type="submit" block :disabled="submitting">{{ submitting ? '가입하는 중…' : '가입하기' }}</StickerButton>
 
     <template #footer>이미 계정이 있나요? <RouterLink :to="loginLink">로그인</RouterLink></template>
   </AccountForm>

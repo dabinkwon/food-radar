@@ -46,6 +46,8 @@ const classes = computed(() => ['sticker-btn', `sticker-btn--${props.variant}`, 
 .sticker-btn:active:not(:disabled) { transform: translate(3px, 3px); box-shadow: 1px 1px 0 var(--ink); }
 .sticker-btn:focus-visible { outline: 3px solid var(--leaf); outline-offset: 4px; }
 .sticker-btn:disabled { opacity: 0.45; cursor: not-allowed; box-shadow: none; }
+/* 비활성인 빨간 버튼이 바랜 분홍으로 보이지 않게 종이색 점선으로 */
+.sticker-btn--primary:disabled { border-style: dashed; background: var(--paper-deep); color: var(--ink-soft); opacity: 0.8; }
 .sticker-btn--sm { min-height: 40px; padding: 8px 16px; border-width: 2px; border-radius: 10px; font-size: 16px; box-shadow: 3px 3px 0 rgb(42 31 23 / 0.25); }
 .sticker-btn--sm.sticker-btn--primary { box-shadow: 3px 3px 0 var(--ink); }
 .sticker-btn--sm.sticker-btn--danger { box-shadow: 3px 3px 0 rgb(183 38 22 / 0.3); }
