@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import PageHeading from '../components/ui/PageHeading.vue'
 import PlanStatusBadge from '../components/purchase/PlanStatusBadge.vue'
+import IngredientThumb from '../components/recommendation/IngredientThumb.vue'
 import UiAlert from '../components/ui/UiAlert.vue'
 import UiButton from '../components/ui/UiButton.vue'
 import UiChip from '../components/ui/UiChip.vue'
@@ -174,10 +175,15 @@ watch([() => auth.isAuthenticated, () => auth.account?.id, month, retry], async 
           <tr v-for="plan in rows" :key="plan.id" class="row" @click="open(plan)">
             <td class="date">{{ monthDay(plan.createdAt) }}</td>
             <td>
-              <RouterLink :to="{ name: 'purchase-plan-detail', params: { id: plan.id } }" class="market" @click.stop>
-                {{ plan.marketName }}
-              </RouterLink>
-              <span class="items">{{ itemsLabel(plan) }}</span>
+              <div class="plan-items">
+                <IngredientThumb v-if="plan.itemNames.length" :name="plan.itemNames[0]" :size="42" />
+                <div>
+                  <RouterLink :to="{ name: 'purchase-plan-detail', params: { id: plan.id } }" class="market" @click.stop>
+                    {{ plan.marketName }}
+                  </RouterLink>
+                  <span class="items">{{ itemsLabel(plan) }}</span>
+                </div>
+              </div>
             </td>
             <td><PlanStatusBadge :status="plan.status" /></td>
             <td class="num">{{ won(plan.estimatedTotal) }}</td>
@@ -215,6 +221,7 @@ h2 { margin: 0; font-size: 22px; letter-spacing: -0.03em; }
 .filters { display: flex; gap: 8px; }
 .row { cursor: pointer; }
 .date { color: var(--color-muted); }
+.plan-items { display: flex; align-items: center; gap: 10px; }
 .market { display: block; color: var(--color-text); font-weight: 800; text-decoration: none; }
 .market:hover { text-decoration: underline; }
 .items { display: block; color: var(--color-muted); font-size: 13px; }

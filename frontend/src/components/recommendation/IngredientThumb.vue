@@ -1,17 +1,24 @@
 <script setup>
-// 식자재 썸네일. image가 없으면 이름 첫 글자를 담은 자리표시 타일을 보여 준다.
-defineProps({
+import { computed, ref, watch } from 'vue'
+import { ingredientPhoto } from '../../utils/ingredientPhotos'
+
+// 공통 식자재 썸네일. 등록된 식자재에는 이름에 맞는 사진을 표시한다.
+const props = defineProps({
   name: { type: String, required: true },
   image: String,
   tone: { type: String, default: 'neutral' },
   size: { type: Number, default: 52 },
 })
+
+const source = computed(() => ingredientPhoto(props.name) || props.image)
+const failed = ref(false)
+watch(source, () => { failed.value = false })
 </script>
 
 <template>
   <span class="thumb" :class="`thumb--${tone}`" :style="{ '--size': `${size}px` }" aria-hidden="true">
-    <img v-if="image" :src="image" alt="" loading="lazy">
-    <template v-else>{{ [...name][0] }}</template>
+    <img v-if="source && !failed" :src="source" alt="" loading="lazy" @error="failed = true">
+    <template v-else>{{ [...name][0] || '?' }}</template>
   </span>
 </template>
 
