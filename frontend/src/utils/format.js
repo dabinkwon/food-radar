@@ -36,3 +36,9 @@ const dateTimeFormatter = new Intl.DateTimeFormat('ko-KR', {
 })
 
 export const dateTime = (iso) => dateTimeFormatter.format(new Date(iso))
+
+// 받침 여부에 따라 은/는을 붙인다. 예: topic('바나나') → '바나나는', topic('쌀') → '쌀은'
+export function topic(word) {
+  const code = word.charCodeAt(word.length - 1) - 0xac00
+  return word + (code >= 0 && code <= 11171 && code % 28 !== 0 ? '은' : '는')
+}
