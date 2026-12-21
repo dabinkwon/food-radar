@@ -164,6 +164,8 @@ const navigation = [
   white-space: nowrap;
 }
 .account__me { gap: 8px; font-weight: 600; min-width: 0; }
+/* 계정 아바타: 초록 대신 갈색 계열 (테마 화면 밖이라 market-page의 아바타 규칙이 닿지 않는다) */
+.account__me :deep(.ui-avatar) { border: 2px solid var(--caramel, var(--color-primary)); background: #f4e3c6; color: var(--caramel, var(--color-primary)); font-family: var(--font-display, inherit); font-size: 16px; font-weight: 400; }
 .account__name { max-width: 130px; overflow: hidden; text-overflow: ellipsis; }
 
 .menu-toggle {
