@@ -1,45 +1,80 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
-import {
-  CHANNELS,
-  INGREDIENTS,
-  KG_PRICES,
-  MARKETS,
-  REGIONS,
-  RETAIL_FACTOR,
-} from '../data/recommendationMock'
+import { getIngredient, getIngredients, getMarkets } from '../api/ingredients'
+import { postRecommendation } from '../api/recommendations'
+import { marketLabel } from '../utils/format'
 
-const ingredientById = Object.fromEntries(INGREDIENTS.map((item) => [item.id, item]))
-const marketById = Object.fromEntries(MARKETS.map((market) => [market.id, market]))
+// 수집한 시장이 서울 소매 5곳뿐이라 지역과 가격 기준은 하나씩이다.
+export const SEOUL_REGION_CODE = '1101'
+export const REGIONS = [{ id: SEOUL_REGION_CODE, name: '서울' }]
+export const CHANNELS = [{ id: 'retail', label: '소매 · 최근 공통 조사일' }]
 
-const unitPrice = (ingredientId, variantId, marketId, channel) => {
-  const base = KG_PRICES[ingredientId]?.[marketId]
-  if (base == null) return null
-  const factor = ingredientById[ingredientId].variants.find((v) => v.id === variantId)?.factor ?? 1
-  return Math.round((base * factor * (channel === 'retail' ? RETAIL_FACTOR : 1)) / 50) * 50
+const variantLabel = (variant) => [variant.variety_name, variant.grade_name].filter(Boolean).join(' · ')
+
+// 서버 응답을 화면이 쓰는 모양으로 바꾼다. rows는 요청을 보낸 시점의 장보기 목록이다.
+function buildResult(response, snapshot) {
+  const { rows } = snapshot
+  const compared = response.candidates.map((candidate) => ({
+    market: { id: candidate.market_id, name: marketLabel(candidate.market_name) },
+    lines: rows.map((row) => {
+      const line = candidate.items.find((item) => item.variant_id === row.variantId)
+      return { ...row, kgPrice: Number(line.price_per_kg), subtotal: line.line_total_krw }
+    }),
+    itemsTotal: candidate.subtotal_krw,
+    fee: candidate.transport_cost_krw,
+    total: candidate.total_krw,
+    rank: candidate.rank,
+    gap: 0,
+  }))
+  const best = compared[0]
+  compared.forEach((entry) => { entry.gap = entry.total - best.total })
+
+  const excluded = response.excluded.map((entry) => ({
+    market: { id: entry.market_id, name: marketLabel(entry.market_name) },
+    reason: entry.reason,
+    total: entry.total_krw ?? null,
+    missingName: rows
+      .filter((row) => entry.missing_variant_ids.includes(row.variantId))
+      .map((row) => row.ingredient.name)
+      .join(', '),
+  }))
+
+  return {
+    ...snapshot,
+    surveyDate: response.survey_date,
+    compared,
+    excluded,
+    best,
+    cheapestLine: rows.map((_, i) => Math.min(...compared.map((entry) => entry.lines[i].kgPrice))),
+    maxFee: compared.length ? Math.max(...compared.map((entry) => entry.fee)) : 0,
+    cheapestItemsMarket: [...compared].sort((a, b) => a.itemsTotal - b.itemsTotal)[0],
+  }
 }
 
 export const useRecommendationStore = defineStore('recommendation', () => {
-  const items = ref([
-    { ingredientId: 'onion', variantId: 'normal-high', kg: 5 },
-    { ingredientId: 'green-onion', variantId: 'normal-high', kg: 2 },
-    { ingredientId: 'potato', variantId: 'sumi-high', kg: 4 },
-  ])
-  const regionId = ref('seongdong')
+  // 입력 상태
+  const items = ref([])
+  const regionId = ref(SEOUL_REGION_CODE)
   const budget = ref(40000)
-  const channel = ref('wholesale')
-  const fees = ref({ ...REGIONS[0].fees })
+  const channel = ref('retail')
+  const fees = ref({}) // { [marketId]: 원 | null }
+
+  // 서버에서 받아 둘 선택지
+  const ingredients = ref([])
+  const markets = ref([])
+  const catalogState = ref('idle') // idle | loading | ready | error
+
+  // 추천 결과
+  const result = ref(null)
+  const submitting = ref(false)
 
   const region = computed(() => REGIONS.find((r) => r.id === regionId.value))
-  const candidateMarkets = computed(() => MARKETS)
+  const candidateMarkets = computed(() => markets.value.map((m) => ({ id: m.id, name: marketLabel(m.name) })))
   const feeCount = computed(() => candidateMarkets.value.filter((m) => fees.value[m.id] != null).length)
   const totalKg = computed(() => items.value.reduce((sum, item) => sum + (item.kg || 0), 0))
+  const rows = computed(() => items.value)
   const availableIngredients = computed(() =>
-    INGREDIENTS.filter((ingredient) => !items.value.some((item) => item.ingredientId === ingredient.id)),
-  )
-
-  const rows = computed(() =>
-    items.value.map((item) => ({ ...item, ingredient: ingredientById[item.ingredientId] })),
+    ingredients.value.filter((ingredient) => !items.value.some((item) => item.ingredientId === ingredient.id)),
   )
 
   const errors = computed(() => ({
@@ -49,59 +84,75 @@ export const useRecommendationStore = defineStore('recommendation', () => {
   }))
   const isValid = computed(() => !errors.value.items && !errors.value.kg && !errors.value.budget)
 
-  function addItem(ingredientId) {
-    const ingredient = ingredientById[ingredientId]
-    if (!ingredient) return
-    items.value.push({ ingredientId, variantId: ingredient.variants[0].id, kg: 1 })
+  // 품목과 시장 목록을 한 번만 받아 온다. 실패하면 다시 호출할 수 있다.
+  async function loadCatalog() {
+    if (catalogState.value === 'loading' || catalogState.value === 'ready') return
+    catalogState.value = 'loading'
+    try {
+      const [ingredientList, marketList] = await Promise.all([
+        getIngredients(), getMarkets(),
+      ])
+      ingredients.value = ingredientList
+      markets.value = marketList.filter((m) => m.region_code === regionId.value)
+      catalogState.value = 'ready'
+    } catch {
+      catalogState.value = 'error'
+    }
+  }
+
+  // 품종·등급은 식자재 상세에 있어서 품목을 추가할 때 받아 온다. 실패하면 예외를 던진다.
+  async function addItem(ingredientId) {
+    if (items.value.some((item) => item.ingredientId === ingredientId)) return
+    const detail = await getIngredient(ingredientId)
+    if (items.value.some((item) => item.ingredientId === ingredientId) || !detail.variants.length) return
+    items.value.push({
+      ingredientId: detail.id,
+      variantId: detail.variants[0].id,
+      kg: 1,
+      ingredient: {
+        id: detail.id, name: detail.name, image: null, tone: 'neutral',
+        variants: detail.variants.map((v) => ({ id: v.id, label: variantLabel(v) })),
+      },
+    })
   }
   function removeItem(ingredientId) {
     items.value = items.value.filter((item) => item.ingredientId !== ingredientId)
   }
-  function setRegion(id) {
-    const next = REGIONS.find((r) => r.id === id)
-    if (!next) return
-    regionId.value = id
-    fees.value = { ...next.fees }
-  }
 
-  // 모든 품목 가격이 있는 시장만 비교하고, 총비용이 낮은 순으로 순위를 매긴다.
-  const result = computed(() => {
-    const compared = []
-    const excluded = []
-    for (const market of candidateMarkets.value) {
-      const lines = rows.value.map((row) => {
-        const kgPrice = unitPrice(row.ingredientId, row.variantId, market.id, channel.value)
-        return { ...row, kgPrice, subtotal: kgPrice == null ? null : kgPrice * row.kg }
-      })
-      const missing = lines.find((line) => line.kgPrice == null)
-      if (missing) {
-        excluded.push({ market, missingName: missing.ingredient.name })
-        continue
+  // 입력을 서버에 보내 추천을 받는다. 성공하면 true. 실패하면 예외를 던진다.
+  async function submit() {
+    if (!isValid.value || submitting.value) return false
+    submitting.value = true
+    try {
+      const snapshot = {
+        rows: items.value.map((item) => ({ ...item, ingredient: { ...item.ingredient } })),
+        budget: budget.value,
+        channel: channel.value,
+        regionCode: regionId.value,
+        regionName: region.value.name,
+        feeCount: feeCount.value,
       }
-      const itemsTotal = lines.reduce((sum, line) => sum + line.subtotal, 0)
-      const fee = fees.value[market.id] ?? 0
-      compared.push({ market, lines, itemsTotal, fee, total: itemsTotal + fee })
+      const response = await postRecommendation({
+        channel: channel.value,
+        region_code: regionId.value,
+        budget_krw: budget.value,
+        items: items.value.map((item) => ({ variant_id: item.variantId, quantity_kg: item.kg })),
+        transport_costs: candidateMarkets.value
+          .filter((m) => fees.value[m.id] != null)
+          .map((m) => ({ market_id: m.id, cost_krw: fees.value[m.id] })),
+      })
+      result.value = buildResult(response, snapshot)
+      return true
+    } finally {
+      submitting.value = false
     }
-    compared.sort((a, b) => a.total - b.total)
-    const best = compared[0]
-    compared.forEach((entry, index) => {
-      entry.rank = index + 1
-      entry.gap = best ? entry.total - best.total : 0
-    })
-
-    // 항목별 최저 kg당 가격, 운송비 최고 시장
-    const cheapestLine = rows.value.map((_, i) => Math.min(...compared.map((e) => e.lines[i].kgPrice)))
-    const maxFee = compared.length ? Math.max(...compared.map((e) => e.fee)) : 0
-    const cheapestItemsMarket = [...compared].sort((a, b) => a.itemsTotal - b.itemsTotal)[0]
-    return { compared, excluded, cheapestLine, maxFee, best, cheapestItemsMarket }
-  })
+  }
 
   return {
     items, regionId, budget, channel, fees,
+    ingredients, markets, catalogState, result, submitting,
     region, candidateMarkets, feeCount, totalKg, availableIngredients, rows,
-    errors, isValid, result,
-    addItem, removeItem, setRegion,
+    errors, isValid,
+    loadCatalog, addItem, removeItem, submit,
   }
 })
-
-export { CHANNELS, INGREDIENTS, MARKETS, REGIONS, marketById }

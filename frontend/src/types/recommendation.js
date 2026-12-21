@@ -1,7 +1,5 @@
 // 구매 추천 화면이 다루는 데이터 모양.
-// 지금은 data/recommendationMock.js + stores/recommendation.js가 같은 모양을 흉내 낸다.
-// API 연결 시 store의 items / fees를 아래 RecommendationRequest로 바꿔 보내면 된다.
-
+// 화면 입력은 stores/recommendation.js가 들고, 아래 요청·응답 모양으로 서버와 주고받는다.
 /**
  * 화면 입력 상태 (stores/recommendation.js)
  * @typedef {Object} CartItem
