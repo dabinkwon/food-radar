@@ -1,17 +1,23 @@
 <script setup>
-import { nextTick, ref } from 'vue'
+import { nextTick, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import IngredientThumb from '../components/recommendation/IngredientThumb.vue'
 import MoneyInput from '../components/recommendation/MoneyInput.vue'
 import PageHeading from '../components/ui/PageHeading.vue'
+import UiAlert from '../components/ui/UiAlert.vue'
 import UiButton from '../components/ui/UiButton.vue'
 import UiCard from '../components/ui/UiCard.vue'
 import UiField from '../components/ui/UiField.vue'
 import UiIcon from '../components/ui/UiIcon.vue'
 import { CHANNELS, REGIONS, useRecommendationStore } from '../stores/recommendation'
+import { useToastStore } from '../stores/toast'
+import { apiErrorMessage } from '../utils/errors'
 
 const router = useRouter()
 const store = useRecommendationStore()
+const toast = useToastStore()
+
+onMounted(() => store.loadCatalog())
 
 const adding = ref(false)
 const addSelect = ref(null)
@@ -22,9 +28,15 @@ async function startAdding() {
   await nextTick()
   addSelect.value?.focus()
 }
-function onAdd(event) {
-  if (event.target.value) store.addItem(event.target.value)
+async function onAdd(event) {
+  const id = Number(event.target.value)
   adding.value = false
+  if (!id) return
+  try {
+    await store.addItem(id)
+  } catch (error) {
+    toast.error(apiErrorMessage(error, '품목 정보를 불러오지 못했어요. 다시 시도해 주세요.'))
+  }
 }
 
 function onKg(item, event) {
@@ -32,10 +44,15 @@ function onKg(item, event) {
   item.kg = Number.isFinite(value) ? value : 0
 }
 
-function submit() {
+async function submit() {
   submitted.value = true
   if (!store.isValid) return
-  router.push({ name: 'recommendation-result' })
+  try {
+    await store.submit()
+    router.push({ name: 'recommendation-result' })
+  } catch (error) {
+    toast.error(apiErrorMessage(error, '추천을 받지 못했어요. 입력을 확인하고 다시 시도해 주세요.'))
+  }
 }
 </script>
 
@@ -46,10 +63,18 @@ function submit() {
       description="살 품목과 지역, 예산, 시장별 운송비를 넣으면 총비용이 낮은 시장 3곳을 골라 드려요."
     />
 
+    <UiAlert v-if="store.catalogState === 'error'" tone="danger" class="catalog-error">
+      품목과 시장 목록을 불러오지 못했어요.
+      <UiButton size="small" variant="outline" @click="store.loadCatalog()">다시 불러오기</UiButton>
+    </UiAlert>
+
     <form class="layout" novalidate @submit.prevent="submit">
       <div class="steps">
         <UiCard as="section" aria-labelledby="step-items" class="step">
-          <h2 id="step-items"><span class="step__no" aria-hidden="true">1</span>장보기 목록</h2>
+          <h2 id="step-items">
+            <span class="step__no" aria-hidden="true">1</span>장보기 목록
+            <small>시장 여러 곳이 같은 날 파는 품목만 고를 수 있어요</small>
+          </h2>
           <ul class="items">
             <li v-for="item in store.rows" :key="item.ingredientId" class="item">
               <IngredientThumb :name="item.ingredient.name" :image="item.ingredient.image" :tone="item.ingredient.tone" />
@@ -111,7 +136,7 @@ function submit() {
           <h2 id="step-area"><span class="step__no" aria-hidden="true">2</span>배송 지역과 예산</h2>
           <div class="fields">
             <UiField label="배송 지역" v-slot="{ controlAttrs }">
-              <select v-bind="controlAttrs" :value="store.regionId" @change="store.setRegion($event.target.value)">
+              <select v-bind="controlAttrs" :value="store.regionId" disabled>
                 <option v-for="region in REGIONS" :key="region.id" :value="region.id">{{ region.name }}</option>
               </select>
             </UiField>
@@ -158,7 +183,9 @@ function submit() {
             <div><dt>예산</dt><dd>{{ store.budget ? `${store.budget.toLocaleString('ko-KR')}원` : '-' }}</dd></div>
             <div><dt>운송비 입력</dt><dd>{{ store.candidateMarkets.length }}곳 중 {{ store.feeCount }}곳</dd></div>
           </dl>
-          <UiButton type="submit" block>시장 비교하기</UiButton>
+          <UiButton type="submit" block :disabled="store.submitting || store.catalogState !== 'ready'">
+            {{ store.submitting ? '비교하는 중…' : '시장 비교하기' }}
+          </UiButton>
           <p class="note">추천은 로그인 없이 볼 수 있고, 저장할 때만 로그인이 필요해요.</p>
         </UiCard>
       </aside>
@@ -167,6 +194,7 @@ function submit() {
 </template>
 
 <style scoped>
+.catalog-error { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
 .layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 24px; align-items: start; }
 .steps { display: grid; gap: 20px; }
 .step { padding: clamp(18px, 2.4vw, 26px); }

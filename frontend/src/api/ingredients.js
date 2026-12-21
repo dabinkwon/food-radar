@@ -1,7 +1,10 @@
 import { get } from './client'
 
-export const getIngredients = (q, signal) => get('ingredients/', { params: { q }, signal })
-export const getIngredient = (id, signal) => get(`ingredients/${id}/`, { signal })
+// options.comparable: 시장 추천에서 비교할 수 있는 품목·품종만 받는다.
+export const getIngredients = (q, signal, options = {}) =>
+  get('ingredients/', { params: { q, comparable: options.comparable || undefined }, signal })
+export const getIngredient = (id, signal, options = {}) =>
+  get(`ingredients/${id}/`, { params: { comparable: options.comparable || undefined }, signal })
 export const getPriceSummary = (signal) => get('prices/summary/', { signal })
 export const getMarkets = (signal) => get('markets/', { signal })
 

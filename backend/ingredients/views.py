@@ -8,6 +8,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from .models import Ingredient, Market, MarketPrice, PriceTrend, Variant
+from .services.comparable import comparable_variant_ids
 from .serializers import (
     IngredientDetailSerializer,
     IngredientSerializer,
@@ -98,6 +99,11 @@ class MarketListView(ListAPIView):
         return markets
 
 
+# ?comparable=true 이면 시장 추천에서 비교할 수 있는 품목·품종만 돌려준다.
+def wants_comparable(request):
+    return request.query_params.get('comparable', '').strip().lower() in ('1', 'true')
+
+
 class IngredientListView(ListAPIView):
     permission_classes = [AllowAny]
     serializer_class = IngredientSerializer
@@ -108,15 +114,20 @@ class IngredientListView(ListAPIView):
         query = self.request.query_params.get('q', '').strip()
         if query:
             ingredients = ingredients.filter(name__icontains=query)
+        if wants_comparable(self.request):
+            ingredients = ingredients.filter(variants__in=comparable_variant_ids()).distinct()
         return ingredients
 
 
 class IngredientDetailView(RetrieveAPIView):
     permission_classes = [AllowAny]
     serializer_class = IngredientDetailSerializer
-    queryset = Ingredient.objects.prefetch_related(
-        Prefetch('variants', queryset=Variant.objects.order_by('variety_name', 'grade_name', 'pk'))
-    )
+
+    def get_queryset(self):
+        variants = Variant.objects.order_by('variety_name', 'grade_name', 'pk')
+        if wants_comparable(self.request):
+            variants = variants.filter(pk__in=comparable_variant_ids())
+        return Ingredient.objects.prefetch_related(Prefetch('variants', queryset=variants))
 
 
 class IngredientPricesView(APIView):

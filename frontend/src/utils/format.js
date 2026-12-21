@@ -26,3 +26,6 @@ export function spendGap(actual, estimated) {
   if (diff === 0) return { text: '예상과 같아요', over: false }
   return { text: `${won(Math.abs(diff))} ${diff < 0 ? '덜 썼어요' : '더 썼어요'}`, over: diff > 0 }
 }
+
+// 익명 업체는 API가 "B-유통"처럼 이름을 가려서 준다. 화면에는 "소매점 B"로 보여 준다.
+export const marketLabel = (name) => (name ?? '').replace(/^([A-Za-z])-유통$/, '소매점 $1')

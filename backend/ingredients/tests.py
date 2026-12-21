@@ -466,3 +466,71 @@ class CoverageTests(TestCase):
         self.assertEqual(prune_to_common(self.codes), 4)
         self.assertEqual(MarketPrice.objects.count(), 5)
         self.assertFalse(MarketPrice.objects.filter(variant=self.partial).exists())
+
+
+class ComparableIngredientTests(APITestCase):
+    """?comparable=true 는 서울 소매에서 같은 날 2곳 이상이 파는 품종만 남긴다."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.potato = Ingredient.objects.create(
+            name='감자', category_name='식량작물', category_code='100', item_code='152',
+        )
+        cls.banana = Ingredient.objects.create(
+            name='바나나', category_name='과일', category_code='400', item_code='411',
+        )
+        cls.high = Variant.objects.create(
+            ingredient=cls.potato, variety_code='01', variety_name='수미', grade_code='04', grade_name='상품',
+        )
+        cls.mid = Variant.objects.create(
+            ingredient=cls.potato, variety_code='01', variety_name='수미', grade_code='05', grade_name='중품',
+        )
+        cls.import_high = Variant.objects.create(
+            ingredient=cls.banana, variety_code='99', variety_name='수입', grade_code='04', grade_name='상품',
+        )
+        markets = [
+            Market.objects.create(
+                name=f'시장{i}', market_code=f'00{i}', region_code='1101', region_name='서울',
+            )
+            for i in range(3)
+        ]
+        cls.busan = Market.objects.create(
+            name='부산시장', market_code='900', region_code='2100', region_name='부산',
+        )
+        day = date(2026, 12, 14)
+
+        def price(market, variant, survey_date=day, **overrides):
+            MarketPrice.objects.create(**({
+                'market': market, 'variant': variant, 'survey_date': survey_date,
+                'channel': PriceChannel.RETAIL, 'unit': 'kg', 'unit_size': 1,
+                'original_price': 3000, 'price_per_kg': 3000,
+            } | overrides))
+
+        # 상품: 같은 날 두 곳이 판다. 중품: 한 곳만 판다. 수입: 다른 날짜에 한 곳씩, 부산에서만 같은 날.
+        price(markets[0], cls.high)
+        price(markets[1], cls.high)
+        price(markets[0], cls.mid)
+        price(markets[0], cls.import_high, date(2026, 12, 13))
+        price(markets[1], cls.import_high, date(2026, 12, 14))
+        price(cls.busan, cls.import_high, date(2026, 12, 14))
+        price(markets[2], cls.import_high, date(2026, 12, 12), price_per_kg=None, unit='개')
+
+    def test_list_is_unchanged_without_the_option(self):
+        response = self.client.get(reverse('ingredients:ingredient-list'))
+        self.assertEqual({i['name'] for i in response.json()}, {'감자', '바나나'})
+
+    def test_list_keeps_only_ingredients_that_can_be_compared(self):
+        url = reverse('ingredients:ingredient-list')
+        for value in ('true', '1'):
+            response = self.client.get(url, {'comparable': value})
+            self.assertEqual(response.json(), [{'id': self.potato.pk, 'name': '감자'}])
+
+    def test_detail_keeps_only_variants_that_can_be_compared(self):
+        url = reverse('ingredients:ingredient-detail', args=[self.potato.pk])
+        self.assertEqual(len(self.client.get(url).json()['variants']), 2)
+        variants = self.client.get(url, {'comparable': 'true'}).json()['variants']
+        self.assertEqual([v['id'] for v in variants], [self.high.pk])
+
+    def test_detail_of_an_ingredient_with_nothing_comparable_has_no_variants(self):
+        url = reverse('ingredients:ingredient-detail', args=[self.banana.pk])
+        self.assertEqual(self.client.get(url, {'comparable': 'true'}).json()['variants'], [])
