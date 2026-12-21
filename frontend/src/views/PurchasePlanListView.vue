@@ -51,14 +51,14 @@ const open = (plan) => router.push({ name: 'purchase-plan-detail', params: { id:
 
 // 로그인 상태가 바뀌면 목록을 다시 받고, 로그아웃하면 이전 사용자의 내역을 비운다.
 const retry = ref(0)
-watch([() => auth.isAuthenticated, retry], ([loggedIn], _previous, onCleanup) => {
+watch([() => auth.isAuthenticated, () => auth.account?.id, retry], ([loggedIn], _previous, onCleanup) => {
   const controller = new AbortController()
   onCleanup(() => controller.abort())
   if (!loggedIn) return store.reset()
   store.loadPlans(controller.signal)
 }, { immediate: true })
 
-watch([() => auth.isAuthenticated, month, retry], async ([loggedIn, selected], _previous, onCleanup) => {
+watch([() => auth.isAuthenticated, () => auth.account?.id, month, retry], async ([loggedIn, , selected], _previous, onCleanup) => {
   const controller = new AbortController()
   onCleanup(() => controller.abort())
   summaryError.value = false
@@ -80,10 +80,10 @@ watch([() => auth.isAuthenticated, month, retry], async ([loggedIn, selected], _
     <UiEmptyState
       v-if="!auth.isAuthenticated"
       :title="auth.restoring ? '로그인 상태를 확인하는 중이에요' : '로그인이 필요해요'"
-      description="구매 계획과 지출은 내 계정에만 저장돼요. 홈에서 로그인해 주세요."
+      description="구매 계획과 지출은 내 계정에만 저장돼요. 로그인해 주세요."
       icon="basket"
     >
-      <UiButton v-if="!auth.restoring" :to="{ name: 'home' }">홈에서 로그인하기</UiButton>
+      <UiButton v-if="!auth.restoring" :to="{ name: 'login', query: { redirect: '/purchase-plans' } }">로그인하기</UiButton>
     </UiEmptyState>
 
     <template v-else>

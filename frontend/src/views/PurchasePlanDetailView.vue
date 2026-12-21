@@ -46,7 +46,7 @@ function clearPreview() {
 }
 onBeforeUnmount(clearPreview)
 
-watch([() => props.id, () => auth.isAuthenticated, () => auth.restoring, retry], async ([id, loggedIn, restoring], _previous, onCleanup) => {
+watch([() => props.id, () => auth.isAuthenticated, () => auth.account?.id, () => auth.restoring, retry], async ([id, loggedIn, , restoring], _previous, onCleanup) => {
   const controller = new AbortController()
   onCleanup(() => controller.abort())
   clearPreview()
@@ -130,8 +130,8 @@ async function save() {
 
 <template>
   <UiEmptyState v-if="state === 'loading'" title="구매 계획을 불러오는 중이에요" description="잠시만 기다려 주세요." icon="basket" />
-  <UiEmptyState v-else-if="state === 'login'" title="로그인이 필요해요" description="구매 계획은 내 계정에서만 볼 수 있어요. 홈에서 로그인해 주세요." icon="basket">
-    <UiButton :to="{ name: 'home' }">홈에서 로그인하기</UiButton>
+  <UiEmptyState v-else-if="state === 'login'" title="로그인이 필요해요" description="구매 계획은 내 계정에서만 볼 수 있어요. 로그인해 주세요." icon="basket">
+    <UiButton :to="{ name: 'login', query: { redirect: `/purchase-plans/${id}` } }">로그인하기</UiButton>
   </UiEmptyState>
   <UiEmptyState v-else-if="state === 'error'" title="구매 계획을 불러오지 못했어요" description="잠시 후 다시 시도해 주세요." icon="search">
     <UiButton @click="retry++">다시 시도</UiButton>

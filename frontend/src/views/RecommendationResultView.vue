@@ -8,11 +8,11 @@ import UiButton from '../components/ui/UiButton.vue'
 import UiCard from '../components/ui/UiCard.vue'
 import UiEmptyState from '../components/ui/UiEmptyState.vue'
 import UiIcon from '../components/ui/UiIcon.vue'
-import { SURVEY_DATE } from '../data/recommendationMock'
 import { useAuthStore } from '../stores/auth'
 import { useRecommendationStore } from '../stores/recommendation'
 import { usePurchaseStore } from '../stores/purchases'
 import { useToastStore } from '../stores/toast'
+import { apiErrorMessage } from '../utils/errors'
 import { won } from '../utils/format'
 
 const router = useRouter()
@@ -26,6 +26,7 @@ const result = computed(() => store.result)
 const rows = computed(() => result.value?.rows ?? [])
 const ranked = computed(() => result.value?.compared ?? [])
 const best = computed(() => result.value?.best)
+const saving = ref(false)
 
 const selectedId = ref(null)
 watchEffect(() => {
@@ -70,25 +71,29 @@ async function save() {
     return
   }
   const entry = selected.value
-  const id = purchases.create({
-    marketName: entry.market.name,
-    surveyDate: result.value.surveyDate,
-    channel: result.value.channel,
-    regionName: result.value.regionName,
-    budget: result.value.budget,
-    transport: entry.fee,
-    items: entry.lines.map((line) => ({
-      name: line.ingredient.name,
-      variantLabel: line.ingredient.variants.find((v) => v.id === line.variantId)?.label ?? '',
-      kg: line.kg,
-      pricePerKg: line.kgPrice,
-      subtotal: line.subtotal,
-      tone: line.ingredient.tone,
-      image: line.ingredient.image,
-    })),
-  })
-  toast.success(`${entry.market.name} 구매 계획을 저장했어요.`)
-  router.push({ name: 'purchase-plan-detail', params: { id } })
+  saving.value = true
+  try {
+    const id = await purchases.create({
+      market_id: entry.market.id,
+      survey_date: result.value.surveyDate,
+      channel: result.value.channel,
+      region_code: result.value.regionCode,
+      budget_krw: result.value.budget,
+      items: entry.lines.map((line) => ({ variant_id: line.variantId, quantity_kg: line.kg })),
+      transport_cost_krw: entry.fee,
+      estimated_total_krw: entry.total,
+    })
+    toast.success(`${entry.market.name} 구매 계획을 저장했어요.`)
+    router.push({ name: 'purchase-plan-detail', params: { id } })
+  } catch (error) {
+    toast.error(
+      error.response?.status === 409
+        ? '그사이 시세가 바뀌었어요. 추천을 다시 받아 주세요.'
+        : apiErrorMessage(error, '구매 계획을 저장하지 못했어요. 잠시 후 다시 시도해 주세요.'),
+    )
+  } finally {
+    saving.value = false
+  }
 }
 </script>
 
@@ -250,8 +255,8 @@ async function save() {
             </p>
           </div>
 
-          <UiButton block :disabled="!selected || auth.restoring" @click="save">{{ selected?.market.name }}으로 구매 계획 저장</UiButton>
-          <p class="pick__note">저장하면 오늘 단가가 그대로 기록돼요.</p>
+          <UiButton block :disabled="!selected || auth.restoring || saving" @click="save">{{ selected?.market.name }}으로 구매 계획 저장</UiButton>
+          <p class="pick__note">저장하면 이 조사일의 단가가 그대로 기록돼요.</p>
         </UiCard>
       </aside>
     </div>

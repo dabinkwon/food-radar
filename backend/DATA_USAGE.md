@@ -152,9 +152,9 @@
 |---|---|
 | 데이터 수집·적재 (서울 소매 5곳) | 완료 |
 | 시세 조회 API (시장·품목·시세·추이·등락·홈 요약) | 구현됨 |
-| 시장 추천 API (`POST /recommendations/`) | 구현됨 (프런트는 아직 mock 사용) |
-| 구매 계획 API (`/purchase-plans/`, 월별 요약 포함) | 구현됨 (프런트는 목록·요약만 연동) |
-| 영수증 분석 API (`/purchase-plans/{id}/receipt/`) | 구현됨 (프런트는 mock 사용) |
+| 시장 추천 API (`POST /recommendations/`) | 구현됨 · 프런트 연동 완료 (비교할 수 있는 품종만 `?comparable=true`로 받음) |
+| 구매 계획 API (`/purchase-plans/`, 월별 요약 포함) | 구현됨 · 프런트 연동 완료 (목록 응답에 화면용 `item_names` 추가) |
+| 영수증 분석 API (`/purchase-plans/{id}/receipt/`) | 구현됨 · 프런트 연동 완료 (GMS 호출은 키·네트워크가 있어야 동작) |
 | 커뮤니티 API (게시글·댓글·시장 태그) | 구현됨 (프런트 화면 없음) |
 
 ---
