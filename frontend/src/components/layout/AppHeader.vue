@@ -1,6 +1,7 @@
 <script setup>
 import { ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
+import StickerButton from '../market/StickerButton.vue'
 import UiAvatar from '../ui/UiAvatar.vue'
 import UiButton from '../ui/UiButton.vue'
 import UiIcon from '../ui/UiIcon.vue'
@@ -81,9 +82,7 @@ const navigation = [
         <div v-else-if="restoring" class="account" role="status">로그인 상태 확인 중</div>
         <div v-else-if="router.hasRoute('login') || router.hasRoute('signup')" class="account">
           <RouterLink v-if="router.hasRoute('login')" :to="{ name: 'login' }">로그인</RouterLink>
-          <UiButton v-if="router.hasRoute('signup')" :to="{ name: 'signup' }" size="small">
-            회원가입
-          </UiButton>
+          <StickerButton v-if="router.hasRoute('signup')" :to="{ name: 'signup' }" size="sm">회원가입</StickerButton>
         </div>
       </div>
     </div>
@@ -124,6 +123,8 @@ const navigation = [
 .brand, .app-nav, .account, .account__me { display: flex; align-items: center; }
 
 .app-header a { color: inherit; text-decoration: none; }
+/* 헤더의 일반 링크 규칙(색 상속)이 스티커 버튼의 글씨 색을 덮어쓰지 않게 한다 */
+.app-header a.sticker-btn--primary { color: #fff; }
 
 .brand { gap: 10px; font-size: 18px; font-weight: 800; letter-spacing: -0.01em; }
 
@@ -137,22 +138,22 @@ const navigation = [
   white-space: nowrap;
   transition: color 0.15s;
 }
-.app-nav > a:hover { color: var(--color-primary); }
-.app-nav > a::after {
-  content: "";
-  position: absolute;
-  inset: auto 0 0;
-  height: 2px;
-  background: var(--color-primary);
-  transform: scaleX(0);
-  transition: transform 0.25s var(--ease-out);
+/* 메뉴 표시는 글씨 색을 바꾸지 않고 모양으로 한다. 올리면 주황 선이 왼쪽에서 쓱 그어지고, 현재 페이지는 갈색 물결 밑줄. */
+.app-nav > a {
+  padding-inline: 4px;
+  /* 손으로 그은 듯 살짝 휜 얇은 선. 끝이 둥글고, 너비를 0에서 100%로 늘려 그어지는 느낌을 낸다 */
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 10' preserveAspectRatio='none'%3E%3Cpath d='M3 5.2 C26 3.4 52 6.6 78 4.8 S106 4.4 117 5.6' fill='none' stroke='%23ee8426' stroke-width='3.2' stroke-linecap='round'/%3E%3C/svg%3E") left bottom 6px / 0% 6px no-repeat;
+  transition: background-size 0.35s cubic-bezier(0.22, 1, 0.36, 1);
 }
-.app-nav .router-link-exact-active,
-.app-nav .is-section,
-.app-nav .router-link-active:not([href="/"]) { color: var(--color-primary); }
-.app-nav .router-link-exact-active::after,
-.app-nav .is-section::after,
-.app-nav .router-link-active:not([href="/"])::after { transform: scaleX(1); }
+.app-nav > a:hover, .app-nav > a:focus-visible { background-size: 100% 6px; }
+.app-nav > a:focus-visible { border-radius: 4px; }
+.app-nav > a.router-link-exact-active,
+.app-nav > a.is-section,
+.app-nav > a.router-link-active:not([href="/"]) {
+  font-weight: 800;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 10' preserveAspectRatio='none'%3E%3Cpath d='M2 6 C16 1 30 9 46 5 S78 1 92 6 S112 8 118 4' fill='none' stroke='%23a8591f' stroke-width='2.8' stroke-linecap='round'/%3E%3C/svg%3E") left bottom 5px / 100% 7px no-repeat;
+}
+.app-nav > a:focus-visible { outline: 3px solid var(--caramel, var(--color-primary)); outline-offset: 2px; }
 .app-nav [aria-disabled="true"] { color: var(--color-muted); opacity: 0.7; }
 
 .account {
@@ -163,8 +164,9 @@ const navigation = [
   white-space: nowrap;
 }
 .account__me { gap: 8px; font-weight: 600; min-width: 0; }
+/* 계정 아바타: 초록 대신 갈색 계열 (테마 화면 밖이라 market-page의 아바타 규칙이 닿지 않는다) */
+.account__me :deep(.ui-avatar) { border: 2px solid var(--caramel, var(--color-primary)); background: #f4e3c6; color: var(--caramel, var(--color-primary)); font-family: var(--font-display, inherit); font-size: 16px; font-weight: 400; }
 .account__name { max-width: 130px; overflow: hidden; text-overflow: ellipsis; }
-.account :deep(.ui-button--primary) { color: var(--color-surface); }
 
 .menu-toggle {
   display: none;
@@ -198,7 +200,11 @@ const navigation = [
 
   .app-nav { flex-direction: column; align-items: stretch; margin: 0; gap: 0; }
   .app-nav > * { padding-block: 14px; border-bottom: 1px solid var(--color-border); }
-  .app-nav > a::after { display: none; }
+  /* 펼친 메뉴는 줄 전체가 눌리는 모양이라 형광펜·물결 대신 갈색 글씨로 현재 위치를 보여 준다 */
+  .app-nav > a, .app-nav > a:hover, .app-nav > a:focus-visible { padding-inline: 0; background: none; transition: none; }
+  .app-nav > a.router-link-exact-active,
+  .app-nav > a.is-section,
+  .app-nav > a.router-link-active:not([href="/"]) { background: none; color: var(--caramel, var(--color-primary)); }
   .account { margin-top: 16px; padding: 0; border: 0; justify-content: space-between; }
 }
 </style>
