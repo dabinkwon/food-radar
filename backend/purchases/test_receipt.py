@@ -1,6 +1,6 @@
 import io
 import json
-from datetime import timedelta
+from datetime import date, timedelta
 from unittest import mock
 
 import requests
@@ -173,6 +173,12 @@ class ReceiptParsingTests(PurchasePlanTestCase):
     def test_missing_optional_fields_are_null_or_empty(self):
         result = receipt.parse_result(json.dumps({'total_krw': 5000}))
         self.assertEqual(result, {'purchased_at': None, 'total_krw': 5000, 'store_name': None, 'items': []})
+
+    def test_prompt_gets_todays_date_so_the_model_can_check_the_year(self):
+        prompt = receipt.build_prompt(today=date(2026, 12, 21))
+        self.assertIn('오늘은 2026-12-21입니다', prompt)
+        self.assertNotIn('{today}', prompt)
+        self.assertIn('"total_krw"', prompt)  # JSON 예시의 중괄호는 그대로 남는다
 
     def test_text_fields_are_trimmed_and_limited(self):
         result = self.parse(store_name='  ' + '가' * 300 + '  ')
