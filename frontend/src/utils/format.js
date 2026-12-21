@@ -2,6 +2,12 @@
 
 export const won = (n) => `${n.toLocaleString('ko-KR')}원`
 
+// 시세 API의 Decimal 문자열과 결측값을 처리한다.
+export function kgPrice(value) {
+  if (value == null || !Number.isFinite(Number(value))) return '—'
+  return won(Number(value))
+}
+
 // '2026-12-10' → '2026.12.10'
 export const dotted = (iso) => iso.replaceAll('-', '.')
 

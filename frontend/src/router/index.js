@@ -6,6 +6,8 @@ const router = createRouter({
   scrollBehavior: (to, from, saved) => saved || (to.hash ? { el: to.hash } : { top: 0 }),
   routes: [
     { path: '/', name: 'home', component: HomeView, meta: { title: '홈' } },
+    { path: '/ingredients', name: 'ingredients', component: () => import('../views/IngredientListView.vue'), meta: { title: '시세 조회' } },
+    { path: '/ingredients/:id', name: 'ingredient-detail', component: () => import('../views/IngredientDetailView.vue'), meta: { title: '식자재 상세' } },
     { path: '/recommendations', name: 'recommendations', component: () => import('../views/RecommendationInputView.vue'), meta: { title: '구매 추천' } },
     { path: '/recommendations/result', name: 'recommendation-result', component: () => import('../views/RecommendationResultView.vue'), meta: { title: '시장별 비교 결과' } },
     { path: '/purchase-plans', name: 'purchases', component: () => import('../views/PurchasePlanListView.vue'), meta: { title: '구매 관리' } },
