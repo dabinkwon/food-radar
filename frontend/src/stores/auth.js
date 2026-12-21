@@ -1,6 +1,6 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
-import { getAccount, loginAccount, logoutAccount } from '../api/accounts'
+import { getAccount, loginAccount, logoutAccount, updateAccount } from '../api/accounts'
 
 const tokenKey = 'food-radar.token'
 
@@ -10,6 +10,7 @@ export const useAuthStore = defineStore('auth', () => {
   const restoring = ref(Boolean(token.value))
   const sessionError = ref(false)
   const isAuthenticated = computed(() => Boolean(token.value && account.value))
+  let restoration = null
 
   function clearSession() {
     token.value = ''
@@ -20,7 +21,14 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   // 새로고침할 때 저장된 토큰으로 실제 로그인 상태를 확인한다.
-  async function restoreSession() {
+  function restoreSession() {
+    if (restoration) return restoration
+    if (!token.value) return Promise.resolve()
+    restoration = restoreSavedSession().finally(() => { restoration = null })
+    return restoration
+  }
+
+  async function restoreSavedSession() {
     const savedToken = token.value
     if (!savedToken) return
     restoring.value = true
@@ -60,5 +68,17 @@ export const useAuthStore = defineStore('auth', () => {
     if (token.value === activeToken) clearSession()
   }
 
-  return { token, account, restoring, sessionError, isAuthenticated, restoreSession, login, logout, clearSession }
+  async function updateProfile(fields) {
+    const activeToken = token.value
+    try {
+      const profile = await updateAccount(activeToken, fields)
+      if (token.value === activeToken) account.value = profile
+      return profile
+    } catch (error) {
+      if (token.value === activeToken && [401, 403].includes(error.response?.status)) clearSession()
+      throw error
+    }
+  }
+
+  return { token, account, restoring, sessionError, isAuthenticated, restoreSession, login, logout, updateProfile, clearSession }
 })

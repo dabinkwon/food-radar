@@ -39,5 +39,9 @@ export const usePurchaseStore = defineStore('purchases', () => {
     return { actual, estimated, count: done.length, pending: plans.value.filter((p) => p.status === 'planned').length }
   }
 
-  return { plans, sorted, byId, create, complete, monthSummary }
+  function reset() {
+    plans.value = structuredClone(SEED_PLANS)
+  }
+
+  return { plans, sorted, byId, create, complete, monthSummary, reset }
 })

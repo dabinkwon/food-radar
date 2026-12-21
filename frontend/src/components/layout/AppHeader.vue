@@ -7,6 +7,8 @@ import UiIcon from '../ui/UiIcon.vue'
 
 defineProps({
   account: Object,
+  restoring: Boolean,
+  loggingOut: Boolean,
 })
 defineEmits(['logout'])
 
@@ -69,12 +71,14 @@ const navigation = [
             :is="router.hasRoute('profile') ? RouterLink : 'span'"
             :to="router.hasRoute('profile') ? { name: 'profile' } : undefined"
             class="account__me"
+            aria-label="마이페이지"
           >
-            <UiAvatar :name="account.nickname" size="small" />
-            {{ account.nickname }}
+            <UiAvatar :name="account.nickname || account.username" size="small" />
+            <span class="account__name" :title="account.nickname || account.username">{{ account.nickname || account.username }}</span>
           </component>
-          <UiButton size="small" variant="outline" @click="$emit('logout')">로그아웃</UiButton>
+          <UiButton size="small" variant="outline" :loading="loggingOut" @click="$emit('logout')">로그아웃</UiButton>
         </div>
+        <div v-else-if="restoring" class="account" role="status">로그인 상태 확인 중</div>
         <div v-else-if="router.hasRoute('login') || router.hasRoute('signup')" class="account">
           <RouterLink v-if="router.hasRoute('login')" :to="{ name: 'login' }">로그인</RouterLink>
           <UiButton v-if="router.hasRoute('signup')" :to="{ name: 'signup' }" size="small">
@@ -158,7 +162,8 @@ const navigation = [
   font-size: 14px;
   white-space: nowrap;
 }
-.account__me { gap: 8px; font-weight: 600; }
+.account__me { gap: 8px; font-weight: 600; min-width: 0; }
+.account__name { max-width: 130px; overflow: hidden; text-overflow: ellipsis; }
 .account :deep(.ui-button--primary) { color: var(--color-surface); }
 
 .menu-toggle {
@@ -174,7 +179,7 @@ const navigation = [
   cursor: pointer;
 }
 
-@media (max-width: 860px) {
+@media (max-width: 980px) {
   .menu-toggle { display: grid; place-items: center; }
 
   .app-header__menu {
