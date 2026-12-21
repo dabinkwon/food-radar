@@ -12,6 +12,7 @@ import MarketPage from '../components/market/MarketPage.vue'
 import PaperNote from '../components/market/PaperNote.vue'
 import Stamp from '../components/market/Stamp.vue'
 import StickerButton from '../components/market/StickerButton.vue'
+import IngredientThumb from '../components/recommendation/IngredientThumb.vue'
 import UiAlert from '../components/ui/UiAlert.vue'
 import UiBreadcrumb from '../components/ui/UiBreadcrumb.vue'
 import UiEmptyState from '../components/ui/UiEmptyState.vue'
@@ -199,11 +200,14 @@ function showHistory(id) {
 <template>
   <MarketPage>
     <UiBreadcrumb :items="breadcrumbs" />
-    <MarketHeading level="h1" :title="ingredient?.name || '식자재 상세'" note="품종과 등급별 시장 시세 · kg당 소매 가격">
-      <StickerButton v-if="ingredient?.variants.length" :disabled="starting" @click="startRecommendation">
-        {{ starting ? '담는 중…' : '이 품목으로 구매 추천' }} <span aria-hidden="true">→</span>
-      </StickerButton>
-    </MarketHeading>
+    <div class="ingredient-heading">
+      <IngredientThumb v-if="ingredient" :name="ingredient.name" :size="84" />
+      <MarketHeading level="h1" :title="ingredient?.name || '식자재 상세'" note="품종과 등급별 시장 시세 · kg당 소매 가격">
+        <StickerButton v-if="ingredient?.variants.length" :disabled="starting" @click="startRecommendation">
+          {{ starting ? '담는 중…' : '이 품목으로 구매 추천' }} <span aria-hidden="true">→</span>
+        </StickerButton>
+      </MarketHeading>
+    </div>
 
     <PaperNote v-if="overviewLoading" role="status" aria-label="식자재 조회 중" class="loading-block">
       <UiSkeleton height="46px" />
@@ -312,6 +316,8 @@ function showHistory(id) {
 </template>
 
 <style scoped>
+.ingredient-heading { display: flex; gap: 18px; align-items: flex-start; }
+.ingredient-heading :deep(.market-heading) { flex: 1; min-width: 0; }
 .criteria { display: grid; grid-template-columns: minmax(180px, 1fr) minmax(190px, 1fr) auto; gap: 16px; align-items: start; }
 .criteria > :deep(.sticker-btn) { margin-top: 31px; }
 .detail-section { margin-top: 44px; scroll-margin-top: calc(var(--header-height) + 16px); }

@@ -8,6 +8,7 @@ import PaperNote from '../market/PaperNote.vue'
 import ReceiptSlip from '../market/ReceiptSlip.vue'
 import Stamp from '../market/Stamp.vue'
 import StickerButton from '../market/StickerButton.vue'
+import IngredientThumb from '../recommendation/IngredientThumb.vue'
 import UiAlert from '../ui/UiAlert.vue'
 import UiEmptyState from '../ui/UiEmptyState.vue'
 import UiSkeleton from '../ui/UiSkeleton.vue'
@@ -115,7 +116,14 @@ watch([() => auth.token, () => auth.account?.id, retry], async ([token, accountI
           <ul class="recent-list">
             <li v-for="plan in plans" :key="plan.id">
               <RouterLink :to="{ name: 'purchase-plan-detail', params: { id: plan.id } }" class="recent-row">
-                <div><strong>{{ marketLabel(plan.market_name) }}</strong><small>{{ dotted(plan.created_at.slice(0, 10)) }} 저장</small></div>
+                <div class="recent-list__plan">
+                  <IngredientThumb v-if="plan.item_names?.length" :name="plan.item_names[0]" :size="44" />
+                  <div>
+                    <strong>{{ marketLabel(plan.market_name) }}</strong>
+                    <small>{{ dotted(plan.created_at.slice(0, 10)) }} 저장</small>
+                    <small v-if="plan.item_names?.length">{{ plan.item_names[0] }}<template v-if="plan.item_names.length > 1"> 외 {{ plan.item_names.length - 1 }}품목</template></small>
+                  </div>
+                </div>
                 <div class="recent-list__cost">
                   <Stamp :tone="plan.status === 'completed' ? 'leaf' : 'ink'" :dashed="plan.status !== 'completed'">{{ plan.status === 'completed' ? '완료' : '저장' }}</Stamp>
                   <strong>{{ won(plan.actual_total_krw ?? plan.estimated_total_krw) }}</strong>
@@ -153,6 +161,7 @@ watch([() => auth.token, () => auth.account?.id, retry], async ([token, accountI
 .recent-row:focus-visible { outline: 3px solid var(--leaf); outline-offset: -3px; }
 .recent-row strong { font-family: var(--font-display); font-size: 19px; font-weight: 400; }
 .recent-row small { display: block; color: var(--ink-soft); font-size: 12px; }
+.recent-list__plan { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .recent-list__cost { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: end; text-align: right; }
 .recent-list__cost strong { font-family: inherit; font-size: 16px; font-weight: 800; }
 @media (max-width: 600px) { .overview--profile .stats { grid-template-columns: 1fr; } }
