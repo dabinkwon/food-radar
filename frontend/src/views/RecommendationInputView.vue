@@ -71,7 +71,10 @@ async function submit() {
     <form class="layout" novalidate @submit.prevent="submit">
       <div class="steps">
         <UiCard as="section" aria-labelledby="step-items" class="step">
-          <h2 id="step-items"><span class="step__no" aria-hidden="true">1</span>장보기 목록</h2>
+          <h2 id="step-items">
+            <span class="step__no" aria-hidden="true">1</span>장보기 목록
+            <small>시장 여러 곳이 같은 날 파는 품목만 고를 수 있어요</small>
+          </h2>
           <ul class="items">
             <li v-for="item in store.rows" :key="item.ingredientId" class="item">
               <IngredientThumb :name="item.ingredient.name" :image="item.ingredient.image" :tone="item.ingredient.tone" />
