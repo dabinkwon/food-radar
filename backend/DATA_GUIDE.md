@@ -124,10 +124,11 @@ Market (시장)               market_code(unique, 외부 식별자), name, regio
 | `GET /ingredients/{id}/prices/` | MarketPrice | 같은 날짜·채널·단위의 시장별 `price_per_kg`와 직전 영업일 대비 |
 | `GET /ingredients/{id}/prices/history/` | MarketPrice | `variant`+`market` 고정, 날짜순 |
 | `GET /ingredients/{id}/trends/` | MarketPrice(→ PriceTrend 대체) | 날짜별 5곳 평균, 직전 영업일·1주 전 대비 |
-| `GET /prices/summary/` | MarketPrice | 품목마다 최신 시세 1건 (홈 대표 시세) |
+| `GET /prices/summary/` | MarketPrice | 품목마다 최신 시세 1건 (홈 대표 시세) + 같은 날 같은 지역의 최저가 |
 
 - 전일 대비 = 같은 시장의 **직전 조사일**(4일 이내) 값과 비교. 주말·연휴는 건너뜁니다.
 - 1개월·1년 대비는 수집 기간이 짧아 `null`입니다.
+- `GET /prices/summary/`의 `price_per_kg`·`market_name`은 **대표 시세(한 시장의 값)**입니다. 목록처럼 "가장 싼 곳이 얼마인가"를 보여 줄 때는 같이 내려가는 `lowest_price_per_kg`(최저 kg당 가격), `lowest_market_name`(최저가 시장), `market_count`(비교한 시장 수)를 쓰세요. 같은 조사일·같은 지역·같은 판매 단위끼리만 비교하며, 비교할 자료가 없으면 세 값은 `null`입니다.
 
 ### F02 시장 추천 — 구현됨 (`recommendations` 앱)
 
