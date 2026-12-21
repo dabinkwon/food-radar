@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref, watchEffect } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import IngredientLine from '../components/recommendation/IngredientLine.vue'
 import IngredientThumb from '../components/recommendation/IngredientThumb.vue'
 import UiBadge from '../components/ui/UiBadge.vue'
@@ -9,12 +9,15 @@ import UiCard from '../components/ui/UiCard.vue'
 import UiEmptyState from '../components/ui/UiEmptyState.vue'
 import UiIcon from '../components/ui/UiIcon.vue'
 import { SURVEY_DATE } from '../data/recommendationMock'
+import { useAuthStore } from '../stores/auth'
 import { useRecommendationStore } from '../stores/recommendation'
 import { usePurchaseStore } from '../stores/purchases'
 import { useToastStore } from '../stores/toast'
 import { won } from '../utils/format'
 
 const router = useRouter()
+const route = useRoute()
+const auth = useAuthStore()
 const store = useRecommendationStore()
 const toast = useToastStore()
 const purchases = usePurchaseStore()
@@ -56,8 +59,14 @@ const budget = computed(() => store.budget ?? 0)
 const usedPercent = computed(() => (selected.value && budget.value ? Math.round((selected.value.total / budget.value) * 100) : 0))
 const remaining = computed(() => (selected.value ? budget.value - selected.value.total : 0))
 
-function save() {
+async function save() {
   if (!selected.value) return
+  if (auth.restoring) await auth.restoreSession()
+  if (!auth.isAuthenticated) {
+    toast.info('구매 계획을 저장하려면 로그인해 주세요.')
+    router.push({ name: 'login', query: { redirect: route.fullPath } })
+    return
+  }
   const entry = selected.value
   const id = purchases.create({
     marketName: entry.market.name,
@@ -238,7 +247,7 @@ function save() {
             </p>
           </div>
 
-          <UiButton block :disabled="!selected" @click="save">{{ selected?.market.name }}으로 구매 계획 저장</UiButton>
+          <UiButton block :disabled="!selected || auth.restoring" @click="save">{{ selected?.market.name }}으로 구매 계획 저장</UiButton>
           <p class="pick__note">저장하면 오늘 단가가 그대로 기록돼요.</p>
         </UiCard>
       </aside>
