@@ -9,6 +9,7 @@ defineProps({
   receipt: { type: Object, required: true },
   readTotal: { type: Number, default: 0 },
   mismatch: Boolean,
+  warnings: { type: Array, default: () => [] },
 })
 const emit = defineEmits(['file'])
 
@@ -28,6 +29,7 @@ function onChange(event) {
       <UiIcon name="camera" />
       <strong>영수증 사진 올리기</strong>
       <small>JPG·PNG, 5MB 이하 · 올리면 구매일과 총액을 읽어 드려요(선택)</small>
+      <small class="tip">영수증을 평평하게 펴고 밝은 곳에서, 글씨가 또렷하게 보이도록 찍어 주세요.</small>
     </button>
     <div v-else class="receipt">
       <img :src="receipt.preview" alt="올린 영수증 미리보기">
@@ -41,6 +43,8 @@ function onChange(event) {
 
     <UiAlert v-if="receipt.state === 'failed'" tone="danger" class="gap">{{ receipt.error }}</UiAlert>
     <UiAlert v-else-if="receipt.state === 'read'" tone="warning" class="gap">AI가 읽은 값이에요. 영수증과 다르면 직접 고쳐 주세요.</UiAlert>
+
+    <UiAlert v-for="message in warnings" :key="message" tone="warning" class="gap">{{ message }}</UiAlert>
 
     <details v-if="receipt.state === 'read'" class="read" open>
       <summary>AI가 읽은 내역 <span>{{ receipt.storeName }} · {{ receipt.items.length }}줄</span></summary>
@@ -61,6 +65,7 @@ function onChange(event) {
 .drop:hover { border-color: var(--color-primary); background: #e1f0e7; }
 .drop .bi { color: var(--color-primary); font-size: 22px; }
 .drop small { color: var(--color-muted); font-size: 12px; text-wrap: balance; }
+.drop .tip { color: var(--color-primary-hover); font-weight: 700; }
 .receipt { display: flex; align-items: center; gap: 14px; padding: 12px; border: 1px dashed #b6c9bf; border-radius: var(--radius-control); background: var(--color-primary-soft); }
 .receipt img { flex: none; width: 64px; height: 80px; border-radius: 6px; object-fit: cover; background: #fff; }
 .receipt strong { display: block; overflow-wrap: anywhere; }

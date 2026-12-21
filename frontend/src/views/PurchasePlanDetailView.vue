@@ -15,6 +15,7 @@ import { usePurchaseStore } from '../stores/purchases'
 import { useToastStore } from '../stores/toast'
 import { apiErrorMessage } from '../utils/errors'
 import { dotted, spendGap, todayISO, won } from '../utils/format'
+import { MIN_SHORT_SIDE, receiptWarnings, shortSide } from '../utils/receipt'
 
 const props = defineProps({ id: { type: [String, Number], required: true } })
 
@@ -37,7 +38,7 @@ const saving = ref(false)
 
 // 영수증: state는 idle | reading | read | failed. 사진은 미리보기로만 쓰고 서버에 저장하지 않는다.
 const MAX_BYTES = 5 * 1024 * 1024
-const blankReceipt = () => ({ state: 'idle', name: '', preview: '', error: '', storeName: '', items: [] })
+const blankReceipt = () => ({ state: 'idle', name: '', preview: '', error: '', storeName: '', items: [], dateRead: false })
 const receipt = ref(blankReceipt())
 const readTotal = computed(() => receipt.value.items.reduce((sum, item) => sum + item.amount, 0))
 
@@ -87,6 +88,12 @@ async function upload(file) {
   if (!['image/jpeg', 'image/png'].includes(file.type)) return failReceipt(file, RECEIPT_ERRORS[415])
   if (file.size > MAX_BYTES) return failReceipt(file, RECEIPT_ERRORS[413])
 
+  // 너무 작은 사진은 글씨가 뭉개져 숫자를 잘못 읽기 쉬워서 AI에 보내지 않는다.
+  const side = await shortSide(file)
+  if (side !== null && side < MIN_SHORT_SIDE) {
+    return failReceipt(file, '사진 해상도가 너무 낮아서 글씨를 정확히 읽기 어려워요. 영수증을 가까이서 더 크게 찍어 올리거나 직접 입력해 주세요.')
+  }
+
   const planId = plan.value.id
   receipt.value = { ...blankReceipt(), state: 'reading', name: file.name, preview: URL.createObjectURL(file) }
   try {
@@ -94,6 +101,7 @@ async function upload(file) {
     if (plan.value?.id !== planId) return
     receipt.value.storeName = read.storeName
     receipt.value.items = read.items
+    receipt.value.dateRead = Boolean(read.purchasedAt)
     receipt.value.state = 'read'
     if (read.purchasedAt) purchasedAt.value = read.purchasedAt // 못 읽었으면 지금 값을 그대로 둔다.
     actualTotal.value = read.total
@@ -103,6 +111,12 @@ async function upload(file) {
     receipt.value.error = RECEIPT_ERRORS[error.response?.status] ?? '영수증을 읽지 못했어요. 아래에 직접 입력해 주세요.'
   }
 }
+// AI가 읽은 값이 의심스러운지 입력칸의 현재 값으로 살핀다. 사용자가 고치면 사라진다.
+const warnings = computed(() => (
+  receipt.value.state === 'read'
+    ? receiptWarnings({ date: purchasedAt.value, total: actualTotal.value, dateRead: receipt.value.dateRead }, plan.value)
+    : []
+))
 const totalMismatch = computed(() => receipt.value.state === 'read' && actualTotal.value > 0 && actualTotal.value !== readTotal.value)
 
 const errors = computed(() => ({
@@ -215,7 +229,7 @@ async function save() {
           </template>
 
           <form v-else novalidate @submit.prevent="save">
-            <ReceiptUploader :receipt="receipt" :read-total="readTotal" :mismatch="totalMismatch" @file="upload" />
+            <ReceiptUploader :receipt="receipt" :read-total="readTotal" :mismatch="totalMismatch" :warnings="warnings" @file="upload" />
 
             <div class="fields">
               <UiField label="실제 구매일" :error="submitted ? errors.date : ''" v-slot="{ controlAttrs }">
