@@ -17,6 +17,10 @@ const router = createRouter({
     { path: '/login', name: 'login', component: () => import('../views/LoginView.vue'), meta: { title: '로그인', guestOnly: true } },
     { path: '/signup', name: 'signup', component: () => import('../views/SignUpView.vue'), meta: { title: '회원가입', guestOnly: true } },
     { path: '/mypage', name: 'profile', component: () => import('../views/MyPageView.vue'), meta: { title: '마이페이지', requiresAuth: true } },
+    { path: '/community', name: 'community', component: () => import('../views/PostListView.vue'), meta: { title: '커뮤니티' } },
+    { path: '/community/new', name: 'post-create', component: () => import('../views/PostFormView.vue'), meta: { title: '글쓰기', requiresAuth: true } },
+    { path: '/community/:id', name: 'post-detail', component: () => import('../views/PostDetailView.vue'), props: true, meta: { title: '게시글' } },
+    { path: '/community/:id/edit', name: 'post-edit', component: () => import('../views/PostFormView.vue'), props: true, meta: { title: '게시글 수정', requiresAuth: true } },
     ...(import.meta.env.DEV
       ? [{ path: '/ui', name: 'ui-kit', component: () => import('../views/UiKitView.vue'), meta: { title: '공통 UI' } }]
       : []),

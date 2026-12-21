@@ -79,7 +79,9 @@ class CommunityAPITests(APITestCase):
         self.assertEqual(data['market'], {'id': self.market.pk, 'name': self.market.name})
         self.assertEqual([comment['id'] for comment in data['comments']], [self.comment.pk, second.pk])
         self.assertEqual(data['comments'][0]['author_nickname'], self.reader.nickname)
-        self.assertEqual(set(data['comments'][0]), {'id', 'content', 'author_nickname', 'created_at'})
+        self.assertEqual(data['comments'][0]['author_id'], self.reader.pk)
+        self.assertEqual(data['comments'][1]['author_id'], self.author.pk)
+        self.assertEqual(set(data['comments'][0]), {'id', 'content', 'author_id', 'author_nickname', 'created_at'})
 
         untagged = self.client.get(reverse('community:post-detail', args=[self.other_post.pk]))
         self.assertIsNone(untagged.json()['market'])
@@ -164,11 +166,12 @@ class CommunityAPITests(APITestCase):
         self.authenticate(self.author_token)
         url = reverse('community:comment-create', args=[self.other_post.pk])
         response = self.client.post(url, {
-            'content': '확인했습니다.', 'author': self.reader.pk, 'post': self.post.pk,
+            'content': '확인했습니다.', 'author': self.reader.pk, 'author_id': self.reader.pk, 'post': self.post.pk,
         }, format='json')
         self.assertEqual(response.status_code, 201)
         data = response.json()
-        self.assertEqual(set(data), {'id', 'content', 'author_nickname', 'created_at'})
+        self.assertEqual(set(data), {'id', 'content', 'author_id', 'author_nickname', 'created_at'})
+        self.assertEqual(data['author_id'], self.author.pk)
         self.assertEqual(data['author_nickname'], self.author.nickname)
         self.assertEqual(Comment.objects.get(pk=data['id']).post_id, self.other_post.pk)
 

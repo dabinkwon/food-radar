@@ -33,11 +33,12 @@ class MarketTagSerializer(serializers.ModelSerializer):
 
 
 class CommentSerializer(serializers.ModelSerializer):
+    author_id = serializers.IntegerField(read_only=True)
     author_nickname = serializers.CharField(source='author.nickname', read_only=True)
 
     class Meta:
         model = Comment
-        fields = ('id', 'content', 'author_nickname', 'created_at')
+        fields = ('id', 'content', 'author_id', 'author_nickname', 'created_at')
 
 
 class PostDetailSerializer(serializers.ModelSerializer):

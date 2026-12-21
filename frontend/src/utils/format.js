@@ -29,3 +29,10 @@ export function spendGap(actual, estimated) {
 
 // 익명 업체는 API가 "B-유통"처럼 이름을 가려서 준다. 화면에는 "소매점 B"로 보여 준다.
 export const marketLabel = (name) => (name ?? '').replace(/^([A-Za-z])-유통$/, '소매점 $1')
+
+const dateTimeFormatter = new Intl.DateTimeFormat('ko-KR', {
+  timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit',
+  hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+})
+
+export const dateTime = (iso) => dateTimeFormatter.format(new Date(iso))
