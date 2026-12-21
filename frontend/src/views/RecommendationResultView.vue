@@ -15,7 +15,7 @@ import { useRecommendationStore } from '../stores/recommendation'
 import { usePurchaseStore } from '../stores/purchases'
 import { useToastStore } from '../stores/toast'
 import { apiErrorMessage } from '../utils/errors'
-import { todayISO, topic, won } from '../utils/format'
+import { todayISO, topic, won, withRo } from '../utils/format'
 
 const router = useRouter()
 const route = useRoute()
@@ -272,7 +272,7 @@ async function save() {
                 <span :class="{ 'is-over': remaining < 0 }">{{ remaining < 0 ? `${won(-remaining)} 초과` : `${won(remaining)} 남아요` }}</span>
               </p>
             </div>
-            <StickerButton block :disabled="!selected || auth.restoring || saving" @click="save">{{ selected?.market.name }}으로 구매 계획 저장</StickerButton>
+            <StickerButton block :disabled="!selected || auth.restoring || saving" @click="save">{{ selected ? withRo(selected.market.name) : '' }} 구매 계획 저장</StickerButton>
             <p class="pick__note">저장하면 이 조사일의 단가가 그대로 기록돼요.</p>
           </PaperNote>
         </aside>

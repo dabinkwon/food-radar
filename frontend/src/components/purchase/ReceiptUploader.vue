@@ -59,27 +59,29 @@ function onChange(event) {
 
 <style scoped>
 .drop {
-  display: grid; justify-items: center; gap: 4px; width: 100%; padding: 20px 16px; border: 1px dashed #b6c9bf; border-radius: var(--radius-control);
-  background: var(--color-primary-soft); color: var(--color-text); font: inherit; text-align: center; cursor: pointer; transition: background 0.15s, border-color 0.15s;
+  display: grid; justify-items: center; gap: 4px; width: 100%; padding: 20px 16px; border: 2px dashed var(--ink-soft, #b6c9bf); border-radius: 10px;
+  background: transparent; color: var(--ink, var(--color-text)); font: inherit; text-align: center; cursor: pointer; transition: background 0.15s, border-color 0.15s;
 }
-.drop:hover { border-color: var(--color-primary); background: #e1f0e7; }
-.drop .bi { color: var(--color-primary); font-size: 22px; }
-.drop small { color: var(--color-muted); font-size: 12px; text-wrap: balance; }
-.drop .tip { color: var(--color-primary-hover); font-weight: 700; }
-.receipt { display: flex; align-items: center; gap: 14px; padding: 12px; border: 1px dashed #b6c9bf; border-radius: var(--radius-control); background: var(--color-primary-soft); }
-.receipt img { flex: none; width: 64px; height: 80px; border-radius: 6px; object-fit: cover; background: #fff; }
+.drop:hover { border-color: var(--ink, var(--color-primary)); background: #fff4d6; }
+.drop:focus-visible { outline: 3px solid var(--leaf, var(--color-primary)); outline-offset: 3px; }
+.drop .bi { color: var(--marker, var(--color-primary)); font-size: 24px; }
+.drop strong { font-family: var(--font-display, inherit); font-size: 20px; font-weight: 400; }
+.drop small { color: var(--ink-soft, var(--color-muted)); font-size: 12px; text-wrap: balance; }
+.drop .tip { color: var(--marker-ink, var(--color-primary-hover)); font-weight: 700; }
+.receipt { display: flex; align-items: center; gap: 14px; padding: 12px; border: 2px dashed var(--ink-soft, #b6c9bf); border-radius: 10px; background: #fffaf0; }
+.receipt img { flex: none; width: 64px; height: 80px; border: 2px solid var(--ink, transparent); border-radius: 4px; object-fit: cover; background: #fff; transform: rotate(-2deg); }
 .receipt strong { display: block; overflow-wrap: anywhere; }
-.receipt p { display: flex; align-items: center; gap: 6px; margin: 4px 0; color: var(--color-primary-hover); font-size: 13px; }
-.link { padding: 0; border: 0; background: none; color: var(--color-primary-hover); font: inherit; font-size: 13px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
-.link:disabled { color: var(--color-muted); cursor: default; }
+.receipt p { display: flex; align-items: center; gap: 6px; margin: 4px 0; color: var(--leaf, var(--color-primary-hover)); font-size: 13px; font-weight: 700; }
+.link { padding: 0; border: 0; background: none; color: var(--marker-ink, var(--color-primary-hover)); font: inherit; font-size: 13px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.link:disabled { color: var(--ink-soft, var(--color-muted)); cursor: default; }
 .spinner { width: 12px; height: 12px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin 0.7s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .gap { margin-top: 12px; }
-.read { margin-top: 12px; border: 1px solid var(--color-border); border-radius: var(--radius-control); font-size: 13px; }
+.read { margin-top: 12px; border: 2px dashed var(--ink-soft, var(--color-border)); border-radius: 8px; background: #fffaf0; font-size: 13px; }
 .read summary { display: flex; justify-content: space-between; gap: 8px; padding: 10px 14px; font-weight: 700; cursor: pointer; }
-.read summary span { color: var(--color-muted); font-weight: 400; }
+.read summary span { color: var(--ink-soft, var(--color-muted)); font-weight: 400; }
 .read ul { margin: 0; padding: 0 14px 10px; list-style: none; }
 .read li { display: flex; justify-content: space-between; gap: 8px; padding-block: 6px; }
-.read__sum { margin-top: 4px; border-top: 1px solid var(--color-border); }
-.read__warn { margin: 0; padding: 0 14px 12px; color: var(--color-warning); }
+.read__sum { margin-top: 4px; border-top: 2px dotted rgb(42 31 23 / 0.28); }
+.read__warn { margin: 0; padding: 0 14px 12px; color: var(--marker-ink, var(--color-warning)); font-weight: 700; }
 </style>
