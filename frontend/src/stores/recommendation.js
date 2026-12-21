@@ -90,7 +90,7 @@ export const useRecommendationStore = defineStore('recommendation', () => {
     catalogState.value = 'loading'
     try {
       const [ingredientList, marketList] = await Promise.all([
-        getIngredients(), getMarkets(),
+        getIngredients('', undefined, { comparable: true }), getMarkets(),
       ])
       ingredients.value = ingredientList
       markets.value = marketList.filter((m) => m.region_code === regionId.value)
@@ -103,7 +103,7 @@ export const useRecommendationStore = defineStore('recommendation', () => {
   // 품종·등급은 식자재 상세에 있어서 품목을 추가할 때 받아 온다. 실패하면 예외를 던진다.
   async function addItem(ingredientId) {
     if (items.value.some((item) => item.ingredientId === ingredientId)) return
-    const detail = await getIngredient(ingredientId)
+    const detail = await getIngredient(ingredientId, undefined, { comparable: true })
     if (items.value.some((item) => item.ingredientId === ingredientId) || !detail.variants.length) return
     items.value.push({
       ingredientId: detail.id,
