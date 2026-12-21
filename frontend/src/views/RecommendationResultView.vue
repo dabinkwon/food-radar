@@ -8,7 +8,6 @@ import UiButton from '../components/ui/UiButton.vue'
 import UiCard from '../components/ui/UiCard.vue'
 import UiEmptyState from '../components/ui/UiEmptyState.vue'
 import UiIcon from '../components/ui/UiIcon.vue'
-import { SURVEY_DATE } from '../data/recommendationMock'
 import { useRecommendationStore } from '../stores/recommendation'
 import { usePurchaseStore } from '../stores/purchases'
 import { useToastStore } from '../stores/toast'
@@ -20,8 +19,9 @@ const toast = useToastStore()
 const purchases = usePurchaseStore()
 
 const result = computed(() => store.result)
-const ranked = computed(() => result.value.compared)
-const best = computed(() => result.value.best)
+const rows = computed(() => result.value?.rows ?? [])
+const ranked = computed(() => result.value?.compared ?? [])
+const best = computed(() => result.value?.best)
 
 const selectedId = ref(null)
 watchEffect(() => {
@@ -30,10 +30,11 @@ watchEffect(() => {
 const selected = computed(() => ranked.value.find((e) => e.market.id === selectedId.value))
 
 const surveyLabel = computed(() => {
-  const [y, m, d] = SURVEY_DATE.split('-').map(Number)
+  if (!result.value?.surveyDate) return '같은 날 조사된'
+  const [y, m, d] = result.value.surveyDate.split('-').map(Number)
   return `${y}년 ${m}월 ${d}일`
 })
-const channelLabel = computed(() => (store.channel === 'retail' ? '소매가' : '도매가'))
+const channelLabel = computed(() => (result.value?.channel === 'retail' ? '소매가' : '도매가'))
 
 // 받침 여부에 따라 은/는을 고른다.
 const topic = (word) => {
@@ -43,7 +44,7 @@ const topic = (word) => {
 
 const insight = computed(() => {
   if (!best.value) return ''
-  const cheapest = result.value.cheapestItemsMarket
+  const cheapest = result.value?.cheapestItemsMarket
   if (cheapest && cheapest.market.id !== best.value.market.id) {
     return `${topic(cheapest.market.name)} 식자재가 제일 싸지만 운송비 때문에 ${cheapest.rank}위예요.`
   }
@@ -52,19 +53,20 @@ const insight = computed(() => {
 
 const minFee = computed(() => (ranked.value.length ? Math.min(...ranked.value.map((e) => e.fee)) : 0))
 
-const budget = computed(() => store.budget ?? 0)
+const budget = computed(() => result.value?.budget ?? 0)
 const usedPercent = computed(() => (selected.value && budget.value ? Math.round((selected.value.total / budget.value) * 100) : 0))
 const remaining = computed(() => (selected.value ? budget.value - selected.value.total : 0))
 
+// 구매 계획 API 연동 전까지는 화면 안의 임시 구매 계획 저장소에 넣는다.
 function save() {
   if (!selected.value) return
   const entry = selected.value
   const id = purchases.create({
     marketName: entry.market.name,
-    surveyDate: SURVEY_DATE,
-    channel: store.channel,
-    regionName: store.region.name,
-    budget: store.budget ?? 0,
+    surveyDate: result.value.surveyDate,
+    channel: result.value.channel,
+    regionName: result.value.regionName,
+    budget: result.value.budget,
     transport: entry.fee,
     items: entry.lines.map((line) => ({
       name: line.ingredient.name,
@@ -83,7 +85,7 @@ function save() {
 
 <template>
   <UiEmptyState
-    v-if="!store.rows.length"
+    v-if="!result"
     title="비교할 품목이 없어요"
     description="장볼 품목과 예산을 먼저 입력해 주세요."
     icon="basket"
@@ -97,14 +99,14 @@ function save() {
         <h1>어느 시장에서 사야 제일 쌀까요?</h1>
         <p class="hero__desc">{{ surveyLabel }} {{ channelLabel }}에 운송비까지 더해서 비교했어요.</p>
         <ul class="hero__chips" aria-label="비교한 품목">
-          <li v-for="row in store.rows" :key="row.ingredientId">
+          <li v-for="row in rows" :key="row.ingredientId">
             <IngredientThumb :name="row.ingredient.name" :image="row.ingredient.image" :tone="row.ingredient.tone" :size="30" />
             {{ row.ingredient.name }} <strong>{{ row.kg }}kg</strong>
           </li>
         </ul>
         <div class="hero__meta">
           <p>
-            {{ store.region.name }} · 예산 <strong>{{ won(budget) }}</strong> · 운송비 {{ store.feeCount }}곳 입력
+            {{ result.regionName }} · 예산 <strong>{{ won(budget) }}</strong> · 운송비 {{ result.feeCount }}곳 입력
           </p>
           <UiButton variant="outline" size="small" :to="{ name: 'recommendations' }">
             <UiIcon name="pencil" />조건 수정
@@ -113,7 +115,7 @@ function save() {
       </div>
       <div class="hero__visual" aria-hidden="true">
         <IngredientThumb
-          v-for="row in store.rows.slice(0, 3)"
+          v-for="row in rows.slice(0, 3)"
           :key="row.ingredientId"
           :name="row.ingredient.name"
           :image="row.ingredient.image"
@@ -126,7 +128,7 @@ function save() {
     <UiEmptyState
       v-if="!ranked.length"
       title="비교할 수 있는 시장이 없어요"
-      description="선택한 품목의 가격이 모두 조사된 시장이 없어요. 품목이나 가격 기준을 바꿔 보세요."
+      description="선택한 품목의 가격이 모두 조사된 시장이 없거나, 모든 시장이 예산을 넘어요. 품목이나 예산을 바꿔 보세요."
       icon="shop"
     >
       <UiButton variant="outline" :to="{ name: 'recommendations' }">조건 수정</UiButton>
@@ -153,7 +155,7 @@ function save() {
               </tr>
             </thead>
             <tbody>
-              <tr v-for="(row, i) in store.rows" :key="row.ingredientId">
+              <tr v-for="(row, i) in rows" :key="row.ingredientId">
                 <th scope="row" class="label">
                   <IngredientLine :name="row.ingredient.name" :image="row.ingredient.image" :tone="row.ingredient.tone" :sub="`${row.kg}kg · ${row.ingredient.variants.find((v) => v.id === row.variantId)?.label}`" />
                 </th>
@@ -194,7 +196,8 @@ function save() {
 
         <p v-for="item in result.excluded" :key="item.market.id" class="excluded">
           <UiIcon name="info-circle" />
-          {{ topic(item.market.name) }} 같은 날 {{ item.missingName }} 가격이 없어서 비교에서 뺐어요.
+          <template v-if="item.reason === 'over_budget'">{{ topic(item.market.name) }} 총비용 {{ won(item.total) }}이 예산을 넘어서 비교에서 뺐어요.</template>
+          <template v-else>{{ topic(item.market.name) }} 같은 날 {{ item.missingName }} 가격이 없어서 비교에서 뺐어요.</template>
         </p>
       </section>
 
@@ -239,7 +242,7 @@ function save() {
           </div>
 
           <UiButton block :disabled="!selected" @click="save">{{ selected?.market.name }}으로 구매 계획 저장</UiButton>
-          <p class="pick__note">저장하면 오늘 단가가 그대로 기록돼요.</p>
+          <p class="pick__note">저장하면 이 조사일의 단가가 그대로 기록돼요.</p>
         </UiCard>
       </aside>
     </div>

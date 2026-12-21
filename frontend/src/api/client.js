@@ -16,3 +16,11 @@ export async function get(path, { params, signal, token } = {}) {
   })
   return response.data
 }
+
+export async function post(path, body, { signal, token, timeout } = {}) {
+  const response = await api.post(path, body, {
+    signal, timeout,
+    headers: token ? tokenHeaders(token) : undefined,
+  })
+  return response.data
+}
