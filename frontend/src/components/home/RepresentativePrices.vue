@@ -1,14 +1,13 @@
 <script setup>
 import { ref, watch } from 'vue'
-import { RouterLink } from 'vue-router'
 import { getIngredient, getIngredientPrices, getPriceSummary } from '../../api/ingredients'
+import MarketHeading from '../market/MarketHeading.vue'
+import PaperNote from '../market/PaperNote.vue'
+import PriceTag from '../market/PriceTag.vue'
+import StickerButton from '../market/StickerButton.vue'
+import TagRope from '../market/TagRope.vue'
 import UiAlert from '../ui/UiAlert.vue'
-import UiButton from '../ui/UiButton.vue'
-import UiCard from '../ui/UiCard.vue'
 import UiEmptyState from '../ui/UiEmptyState.vue'
-import UiIcon from '../ui/UiIcon.vue'
-import UiPriceChange from '../ui/UiPriceChange.vue'
-import UiSkeleton from '../ui/UiSkeleton.vue'
 import { dotted, kgPrice } from '../../utils/format'
 
 const prices = ref([])
@@ -71,64 +70,42 @@ watch(retry, async (_value, _previous, onCleanup) => {
 
 <template>
   <section class="prices" aria-labelledby="prices-title">
-    <header class="section-heading">
-      <div><h2 id="prices-title">대표 시세</h2><p>최근 조사 기준, kg당 소매 가격</p></div>
-      <UiButton :to="{ name: 'ingredients' }" variant="outline" size="small">전체 시세 보기 <UiIcon name="chevron-right" /></UiButton>
-    </header>
+    <MarketHeading id="prices-title" title="오늘의 가격표" note="최근 조사 기준, kg당 소매 가격">
+      <StickerButton :to="{ name: 'ingredients' }" variant="ghost" size="sm">전체 시세 보기 <span aria-hidden="true">→</span></StickerButton>
+    </MarketHeading>
 
-    <div v-if="loading" class="price-grid" role="status" aria-label="대표 시세 조회 중">
-      <UiCard v-for="n in 3" :key="n" class="loading-card">
-        <UiSkeleton width="50%" height="24px" /><UiSkeleton height="32px" /><UiSkeleton width="70%" />
-      </UiCard>
-    </div>
-    <UiCard v-else-if="error">
+    <TagRope v-if="loading" role="status" aria-label="대표 시세 조회 중">
+      <PriceTag v-for="n in 3" :key="n" :tilt="n - 1" loading />
+    </TagRope>
+    <PaperNote v-else-if="error" :tilt="-0.5">
       <UiEmptyState title="대표 시세를 불러오지 못했어요" icon="exclamation-circle">
-        <UiButton @click="retry++">다시 시도</UiButton>
+        <StickerButton size="sm" @click="retry++">다시 시도</StickerButton>
       </UiEmptyState>
-    </UiCard>
-    <UiCard v-else-if="!prices.length"><UiEmptyState title="수집된 대표 시세가 없어요" icon="basket" /></UiCard>
+    </PaperNote>
+    <PaperNote v-else-if="!prices.length" :tilt="-0.5"><UiEmptyState title="수집된 대표 시세가 없어요" icon="basket" /></PaperNote>
     <template v-else>
       <UiAlert v-if="detailsError" tone="warning" class="details-error">
         일부 품종 또는 등락 정보를 불러오지 못했습니다. <button type="button" class="retry-link" @click="retry++">다시 시도</button>
       </UiAlert>
-      <div class="price-grid">
-        <RouterLink v-for="item in prices" :key="item.ingredient_id" class="price-link" :to="{ name: 'ingredient-detail', params: { id: item.ingredient_id }, query: { variant: item.variant_id } }">
-          <UiCard as="article" class="price-card">
-            <div class="price-card__head"><h3>{{ item.ingredient_name }}</h3><UiIcon name="chevron-right" /></div>
-            <p v-if="item.variantLabel" class="price-meta">{{ item.variantLabel }}</p>
-            <div class="price-row">
-              <strong>{{ kgPrice(item.price_per_kg) }}<small> /kg</small></strong>
-              <div class="daily-change"><span>전일 대비</span><UiPriceChange v-if="item.change != null" :percent="Number(item.change)" :digits="2" /><span v-else>자료 없음</span></div>
-            </div>
-            <p class="price-meta price-date">{{ item.market_name }} · {{ dotted(item.survey_date) }}</p>
-          </UiCard>
-        </RouterLink>
-      </div>
+      <TagRope>
+        <PriceTag
+          v-for="(item, index) in prices"
+          :key="item.ingredient_id"
+          :tilt="index"
+          :name="item.ingredient_name"
+          :variant="item.variantLabel"
+          :price="kgPrice(item.price_per_kg)"
+          :change="item.change != null ? Number(item.change) : undefined"
+          :where="`${item.market_name} · ${dotted(item.survey_date)}`"
+          :to="{ name: 'ingredient-detail', params: { id: item.ingredient_id }, query: { variant: item.variant_id } }"
+        />
+      </TagRope>
     </template>
   </section>
 </template>
 
 <style scoped>
-.prices { margin-top: 36px; }
-.section-heading { display: flex; align-items: end; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
-.section-heading h2 { margin: 0; font-size: 22px; letter-spacing: -.025em; }
-.section-heading p { margin: 4px 0 0; font-size: 14px; color: var(--color-muted); }
-.price-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
-.price-link { display: block; color: inherit; text-decoration: none; border-radius: var(--radius-card); }
-.price-card { display: flex; flex-direction: column; min-height: 174px; height: 100%; gap: 8px; transition: border-color .15s; }
-.price-link:hover .price-card { border-color: var(--color-primary); }
-.price-card__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.price-card__head h3 { margin: 0; font-size: 20px; }
-.price-card__head :deep(.bi) { color: var(--color-primary); }
-.price-meta { margin: 0; font-size: 13px; color: var(--color-muted); }
-.price-row { display: flex; align-items: end; justify-content: space-between; flex-wrap: wrap; gap: 8px 14px; margin-top: auto; }
-.price-row > strong { font-size: 27px; letter-spacing: -.04em; }
-.price-row small { font-weight: 500; font-size: 14px; color: var(--color-muted); }
-.daily-change { display: grid; gap: 2px; justify-items: end; }
-.daily-change > span:first-child, .daily-change > span:last-child:not(.price-change) { color: var(--color-muted); font-size: 12px; }
-.price-date { padding-top: 10px; border-top: 1px solid var(--color-border); }
-.loading-card { display: grid; gap: 18px; }
-.details-error { margin-bottom: 14px; }
+.prices { margin-top: clamp(28px, 4vw, 48px); }
+.details-error { margin-bottom: 18px; }
 .retry-link { color: inherit; font: inherit; font-weight: 700; text-decoration: underline; background: none; border: 0; cursor: pointer; }
-@media (max-width: 740px) { .price-grid { grid-template-columns: 1fr; } }
 </style>

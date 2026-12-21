@@ -1,7 +1,10 @@
 <script setup>
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { getPurchasePlans, getPurchaseSummary } from '../../api/purchases'
 import { useAuthStore } from '../../stores/auth'
+import MarketHeading from '../market/MarketHeading.vue'
+import ReceiptSlip from '../market/ReceiptSlip.vue'
+import StickerButton from '../market/StickerButton.vue'
 import PlanStatusBadge from '../purchase/PlanStatusBadge.vue'
 import UiAlert from '../ui/UiAlert.vue'
 import UiButton from '../ui/UiButton.vue'
@@ -9,7 +12,6 @@ import UiCard from '../ui/UiCard.vue'
 import UiEmptyState from '../ui/UiEmptyState.vue'
 import UiSkeleton from '../ui/UiSkeleton.vue'
 import UiStat from '../ui/UiStat.vue'
-import UiTable from '../ui/UiTable.vue'
 import { dotted, todayISO, won } from '../../utils/format'
 
 const props = defineProps({ profile: Boolean })
@@ -29,6 +31,8 @@ const plansError = ref(false)
 const retry = ref(0)
 
 const loginError = ref('')
+// 홈에서 비로그인 방문자에게는 내 구매 현황 영역을 보여 주지 않는다. 로그인은 헤더에 있다.
+const visible = computed(() => props.profile || auth.isAuthenticated || auth.restoring || auth.sessionError)
 
 watch([() => auth.token, () => auth.account?.id, retry], async ([token, accountId], _previous, onCleanup) => {
   const controller = new AbortController()
@@ -44,11 +48,9 @@ watch([() => auth.token, () => auth.account?.id, retry], async ([token, accountI
   if (!token || !accountId) return
 
   loginError.value = ''
-  const requests = [
-    getPurchaseSummary(token, month, controller.signal),
-    getPurchasePlans(token, controller.signal),
-  ]
-  if (props.profile) requests.push(getPurchaseSummary(token, previousMonth, controller.signal))
+  const requests = [getPurchaseSummary(token, month, controller.signal)]
+  // 최근 계획 목록과 지난달 요약은 마이페이지에서만 쓴다. 홈은 이번 달 지출만 보여 준다.
+  if (props.profile) requests.push(getPurchasePlans(token, controller.signal), getPurchaseSummary(token, previousMonth, controller.signal))
   const results = await Promise.allSettled(requests)
   const [monthly, recent, previous] = results
   if (controller.signal.aborted) return
@@ -63,19 +65,14 @@ watch([() => auth.token, () => auth.account?.id, retry], async ([token, accountI
   else summaryError.value = true
   if (previous?.status === 'fulfilled') previousSummary.value = previous.value
   else if (previous) previousSummaryError.value = true
-  if (recent.status === 'fulfilled') plans.value = recent.value.slice(0, 3)
-  else plansError.value = true
+  if (recent?.status === 'fulfilled') plans.value = recent.value.slice(0, 3)
+  else if (recent) plansError.value = true
 }, { immediate: true })
 </script>
 
 <template>
-  <section class="overview" :class="{ 'overview--profile': profile }" :aria-labelledby="profile ? undefined : 'overview-title'" :aria-label="profile ? '내 구매 현황' : undefined">
-    <header v-if="!profile" class="section-heading">
-      <div>
-        <h2 id="overview-title">내 구매 현황</h2>
-        <p v-if="auth.isAuthenticated">{{ auth.account.nickname || auth.account.username }}님의 {{ monthLabel }} 구매 현황</p>
-      </div>
-    </header>
+  <section v-if="visible" class="overview" :class="{ 'overview--profile': profile, 'overview--home': !profile }" :aria-labelledby="profile ? undefined : 'overview-title'" :aria-label="profile ? '내 구매 현황' : undefined">
+    <MarketHeading v-if="!profile" id="overview-title" title="내 구매 현황" />
 
     <UiCard v-if="auth.restoring" role="status" aria-label="로그인 상태 확인 중"><UiSkeleton height="64px" /></UiCard>
     <UiCard v-else-if="auth.sessionError">
@@ -88,7 +85,7 @@ watch([() => auth.token, () => auth.account?.id, retry], async ([token, accountI
     </UiCard>
     <template v-else>
       <div v-if="loading" class="stats" role="status" aria-label="개인 구매 현황 조회 중">
-        <UiCard v-for="n in 3" :key="n" class="loading-stat"><UiSkeleton width="55%" /><UiSkeleton height="32px" /></UiCard>
+        <UiCard v-for="n in (profile ? 3 : 1)" :key="n" class="loading-stat"><UiSkeleton width="55%" /><UiSkeleton height="32px" /></UiCard>
       </div>
       <div v-else-if="profile" class="stats">
         <UiStat v-if="summary" tone="primary" :label="`${monthLabel} 실제 지출`" :value="won(summary.actual_spend_krw)" icon="wallet2" />
@@ -98,13 +95,17 @@ watch([() => auth.token, () => auth.account?.id, retry], async ([token, accountI
         <UiStat v-if="summary" label="구매 예정" :value="`${summary.pending_count}건`" icon="basket" />
       </div>
       <UiAlert v-else-if="summaryError" tone="danger">월별 지출을 불러오지 못했습니다. <button type="button" class="retry-link" @click="retry++">다시 시도</button></UiAlert>
-      <div v-else-if="summary" class="stats">
-        <UiStat tone="primary" label="이번 달 실제 지출" :value="won(summary.actual_spend_krw)" :note="`${monthLabel} · 실제 구매일 기준`" icon="wallet2" />
-        <UiStat label="이번 달 구매 완료" :value="`${summary.completed_count}건`" :note="`완료 건 예상액 ${won(summary.estimated_spend_krw)}`" icon="check-circle" />
-        <UiStat label="구매 예정" :value="`${summary.pending_count}건`" note="저장된 미완료 계획 전체" icon="basket" />
-      </div>
+      <ReceiptSlip
+        v-else-if="summary"
+        :label="`${monthLabel} 실제 지출`"
+        :value="won(summary.actual_spend_krw)"
+        :note="summary.pending_count ? `기록 안 한 계획 ${summary.pending_count}건` : '기록할 계획이 없어요'"
+        accent
+      >
+        <template #aside><StickerButton :to="{ name: 'purchases' }" variant="ghost">구매 관리로 가기 <span aria-hidden="true">→</span></StickerButton></template>
+      </ReceiptSlip>
 
-      <div class="recent-plans">
+      <div v-if="profile" class="recent-plans">
         <div class="recent-heading">
           <h3>최근 구매 계획</h3>
           <UiButton v-if="profile" :to="{ name: 'purchases' }" variant="ghost" size="small">전체 보기 →</UiButton>
@@ -123,18 +124,6 @@ watch([() => auth.token, () => auth.account?.id, retry], async ([token, accountI
             </li>
           </ul>
         </UiCard>
-        <UiTable v-else caption="최근 구매 계획">
-          <thead><tr><th scope="col">시장</th><th scope="col">저장일</th><th scope="col">상태</th><th scope="col" class="num">예상 총비용</th><th scope="col" class="num">실제 지출</th></tr></thead>
-          <tbody>
-            <tr v-for="plan in plans" :key="plan.id">
-              <th scope="row">{{ plan.market_name }}</th>
-              <td>{{ dotted(plan.created_at.slice(0, 10)) }}</td>
-              <td><PlanStatusBadge :status="plan.status" /></td>
-              <td class="num">{{ won(plan.estimated_total_krw) }}</td>
-              <td class="num">{{ plan.actual_total_krw == null ? '—' : won(plan.actual_total_krw) }} <small v-if="plan.purchased_at">{{ dotted(plan.purchased_at) }}</small></td>
-            </tr>
-          </tbody>
-        </UiTable>
       </div>
     </template>
   </section>
@@ -169,4 +158,7 @@ watch([() => auth.token, () => auth.account?.id, retry], async ([token, accountI
 .retry-link { padding: 0; background: none; border: 0; color: inherit; text-decoration: underline; font: inherit; font-weight: 700; cursor: pointer; }
 @media (max-width: 760px) { .stats { grid-template-columns: 1fr; } }
 @media (max-width: 600px) { .overview--profile .stats { grid-template-columns: 1fr; } }
+
+/* 홈 전용 여백. 나머지 모양은 components/market/ 의 공통 컴포넌트가 가진다. */
+.overview--home { margin-top: clamp(40px, 5vw, 64px); }
 </style>
