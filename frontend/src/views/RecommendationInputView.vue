@@ -1,15 +1,17 @@
 <script setup>
-import { nextTick, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import IngredientThumb from '../components/recommendation/IngredientThumb.vue'
 import MoneyInput from '../components/recommendation/MoneyInput.vue'
-import PageHeading from '../components/ui/PageHeading.vue'
+import MarketHeading from '../components/market/MarketHeading.vue'
+import MarketPage from '../components/market/MarketPage.vue'
+import PaperNote from '../components/market/PaperNote.vue'
+import ReceiptSlip from '../components/market/ReceiptSlip.vue'
+import StickerButton from '../components/market/StickerButton.vue'
 import UiAlert from '../components/ui/UiAlert.vue'
-import UiButton from '../components/ui/UiButton.vue'
-import UiCard from '../components/ui/UiCard.vue'
 import UiField from '../components/ui/UiField.vue'
 import UiIcon from '../components/ui/UiIcon.vue'
-import { CHANNELS, REGIONS, useRecommendationStore } from '../stores/recommendation'
+import { useRecommendationStore } from '../stores/recommendation'
 import { useToastStore } from '../stores/toast'
 import { apiErrorMessage } from '../utils/errors'
 
@@ -23,21 +25,36 @@ const adding = ref(false)
 const addSelect = ref(null)
 const submitted = ref(false)
 
+// 운송비 영역은 평소에는 접어 두고, 이미 입력한 값이 있으면 펼쳐 보여 준다.
+const feesOpen = ref(Object.values(store.fees).some((fee) => fee != null))
+const bulkFee = ref(null)
+function applyBulkFee() {
+  for (const market of store.candidateMarkets) store.fees[market.id] = bulkFee.value
+}
+
 async function startAdding() {
   adding.value = true
   await nextTick()
   addSelect.value?.focus()
 }
-async function onAdd(event) {
-  const id = Number(event.target.value)
-  adding.value = false
-  if (!id) return
+async function addById(id) {
   try {
     await store.addItem(id)
   } catch (error) {
     toast.error(apiErrorMessage(error, '품목 정보를 불러오지 못했어요. 다시 시도해 주세요.'))
   }
 }
+function onAdd(event) {
+  const id = Number(event.target.value)
+  adding.value = false
+  if (id) addById(id)
+}
+
+// 처음 화면에서 눌러 담을 수 있는 자주 사는 품목. 비교할 수 있는 품목 목록 안에서만 고른다.
+const QUICK_NAMES = ['감자', '양파', '파', '당근', '시금치', '토마토', '부추', '쌀']
+const quickPicks = computed(() =>
+  QUICK_NAMES.flatMap((name) => store.availableIngredients.find((ingredient) => ingredient.name === name) ?? []).slice(0, 6),
+)
 
 function onKg(item, event) {
   const value = Number(event.target.value)
@@ -57,25 +74,27 @@ async function submit() {
 </script>
 
 <template>
-  <div>
-    <PageHeading
+  <MarketPage>
+    <MarketHeading
+      level="h1"
       title="구매 추천"
-      description="살 품목과 지역, 예산, 시장별 운송비를 넣으면 총비용이 낮은 시장 3곳을 골라 드려요."
+      note="서울 소매 시세로, 살 품목을 넣으면 운송비까지 더해 총비용이 낮은 시장 3곳을 골라 드려요."
     />
 
     <UiAlert v-if="store.catalogState === 'error'" tone="danger" class="catalog-error">
       품목과 시장 목록을 불러오지 못했어요.
-      <UiButton size="small" variant="outline" @click="store.loadCatalog()">다시 불러오기</UiButton>
+      <StickerButton size="sm" variant="ghost" @click="store.loadCatalog()">다시 불러오기</StickerButton>
     </UiAlert>
 
     <form class="layout" novalidate @submit.prevent="submit">
       <div class="steps">
-        <UiCard as="section" aria-labelledby="step-items" class="step">
+        <PaperNote as="section" aria-labelledby="step-items" class="step">
           <h2 id="step-items">
             <span class="step__no" aria-hidden="true">1</span>장보기 목록
             <small>시장 여러 곳이 같은 날 파는 품목만 고를 수 있어요</small>
           </h2>
-          <ul class="items">
+
+          <ul v-if="store.rows.length" class="items">
             <li v-for="item in store.rows" :key="item.ingredientId" class="item">
               <IngredientThumb :name="item.ingredient.name" :image="item.ingredient.image" :tone="item.ingredient.tone" />
               <strong class="item__name">{{ item.ingredient.name }}</strong>
@@ -99,16 +118,20 @@ async function submit() {
                 >
                 <span aria-hidden="true">kg</span>
               </div>
-              <button
-                type="button"
-                class="icon-button"
-                :aria-label="`${item.ingredient.name} 삭제`"
-                @click="store.removeItem(item.ingredientId)"
-              >
+              <button type="button" class="icon-button" :aria-label="`${item.ingredient.name} 삭제`" @click="store.removeItem(item.ingredientId)">
                 <UiIcon name="x-lg" />
               </button>
             </li>
           </ul>
+
+          <!-- 아무것도 담지 않았을 때: 첫 행동을 안내한다 -->
+          <div v-else class="starter">
+            <p class="starter__lead">무엇을 사시나요? 자주 사는 품목을 눌러 담아 보세요.</p>
+            <div v-if="quickPicks.length" class="starter__chips">
+              <button v-for="pick in quickPicks" :key="pick.id" type="button" @click="addById(pick.id)">+ {{ pick.name }}</button>
+            </div>
+            <p v-else-if="store.catalogState === 'loading'" class="starter__loading" role="status">품목을 불러오는 중이에요…</p>
+          </div>
 
           <p v-if="submitted && store.errors.items" class="error" role="alert">{{ store.errors.items }}</p>
           <p v-if="submitted && store.errors.kg" class="error" role="alert">{{ store.errors.kg }}</p>
@@ -121,150 +144,138 @@ async function submit() {
               </option>
             </select>
           </div>
-          <UiButton
-            v-else-if="store.availableIngredients.length"
-            variant="outline"
-            size="small"
-            class="add-button"
-            @click="startAdding"
-          >
-            <UiIcon name="plus-lg" />품목 추가
-          </UiButton>
-        </UiCard>
+          <StickerButton v-else-if="store.availableIngredients.length" variant="ghost" size="sm" class="add-button" @click="startAdding">
+            <UiIcon name="plus-lg" />{{ store.rows.length ? '품목 추가' : '다른 품목 고르기' }}
+          </StickerButton>
+        </PaperNote>
 
-        <UiCard as="section" aria-labelledby="step-area" class="step">
-          <h2 id="step-area"><span class="step__no" aria-hidden="true">2</span>배송 지역과 예산</h2>
-          <div class="fields">
-            <UiField label="배송 지역" v-slot="{ controlAttrs }">
-              <select v-bind="controlAttrs" :value="store.regionId" disabled>
-                <option v-for="region in REGIONS" :key="region.id" :value="region.id">{{ region.name }}</option>
-              </select>
-            </UiField>
-            <UiField label="총 예산" :error="submitted ? store.errors.budget : ''" v-slot="{ controlAttrs }">
-              <MoneyInput v-model="store.budget" :control-attrs="controlAttrs" :invalid="submitted && !!store.errors.budget" />
-            </UiField>
-            <UiField label="가격 기준" v-slot="{ controlAttrs }">
-              <select v-bind="controlAttrs" v-model="store.channel">
-                <option v-for="channel in CHANNELS" :key="channel.id" :value="channel.id">{{ channel.label }}</option>
-              </select>
-            </UiField>
-          </div>
-        </UiCard>
-
-        <UiCard as="section" aria-labelledby="step-fees" class="step">
-          <h2 id="step-fees">
-            <span class="step__no" aria-hidden="true">3</span>후보 시장 운송비
-            <small>{{ store.region.name }} 기준 후보 {{ store.candidateMarkets.length }}곳 · 비워 두면 0원</small>
+        <PaperNote as="section" aria-labelledby="step-extra" class="step">
+          <h2 id="step-extra">
+            <span class="step__no" aria-hidden="true">2</span>예산과 운송비
+            <small>둘 다 선택이에요 · 비워 두면 제한 없이, 0원으로 계산해요</small>
           </h2>
-          <ul class="fees">
-            <li v-for="market in store.candidateMarkets" :key="market.id">
-              <label :for="`fee-${market.id}`">{{ market.name }}</label>
-              <MoneyInput
-                :id="`fee-${market.id}`"
-                v-model="store.fees[market.id]"
-                placeholder="0"
-                class="fees__input"
-              />
-            </li>
-          </ul>
-        </UiCard>
+          <UiField label="총 예산" optional v-slot="{ controlAttrs }" class="budget-field">
+            <MoneyInput v-model="store.budget" :control-attrs="controlAttrs" placeholder="예: 50,000" />
+          </UiField>
+
+          <details class="fees-fold" :open="feesOpen" @toggle="feesOpen = $event.target.open">
+            <summary>{{ store.feeCount ? `시장별 운송비 ${store.feeCount}곳 입력함 · 고치기` : '시장별 운송비를 알고 있다면 입력하기' }}</summary>
+            <div class="bulk">
+              <label for="bulk-fee">모든 시장에 같은 금액</label>
+              <MoneyInput id="bulk-fee" v-model="bulkFee" placeholder="예: 3,000" />
+              <StickerButton size="sm" variant="ghost" @click="applyBulkFee">전체 적용</StickerButton>
+            </div>
+            <ul class="fees">
+              <li v-for="market in store.candidateMarkets" :key="market.id">
+                <label :for="`fee-${market.id}`">{{ market.name }}</label>
+                <MoneyInput :id="`fee-${market.id}`" v-model="store.fees[market.id]" placeholder="0" class="fees__input" />
+              </li>
+            </ul>
+          </details>
+        </PaperNote>
       </div>
 
-      <aside class="summary" aria-labelledby="summary-title">
-        <UiCard>
-          <h2 id="summary-title">입력 요약</h2>
-          <ul class="chips" aria-label="장보기 품목">
-            <li v-for="item in store.rows" :key="item.ingredientId">{{ item.ingredient.name }} {{ item.kg || 0 }}kg</li>
-            <li v-if="!store.rows.length" class="chips__empty">아직 품목이 없어요</li>
-          </ul>
-          <dl>
-            <div><dt>총 수량</dt><dd>{{ store.totalKg }}kg</dd></div>
-            <div><dt>지역</dt><dd>{{ store.region.name }}</dd></div>
-            <div><dt>예산</dt><dd>{{ store.budget ? `${store.budget.toLocaleString('ko-KR')}원` : '-' }}</dd></div>
-            <div><dt>운송비 입력</dt><dd>{{ store.candidateMarkets.length }}곳 중 {{ store.feeCount }}곳</dd></div>
-          </dl>
-          <UiButton type="submit" block :disabled="store.submitting || store.catalogState !== 'ready'">
-            {{ store.submitting ? '비교하는 중…' : '시장 비교하기' }}
-          </UiButton>
-          <p class="note">추천은 로그인 없이 볼 수 있고, 저장할 때만 로그인이 필요해요.</p>
-        </UiCard>
-      </aside>
+      <ReceiptSlip class="summary" label="장보기 합계" :value="`${store.totalKg}kg`" :note="`품목 ${store.rows.length}가지`" accent>
+        <StickerButton type="submit" block :disabled="store.submitting || store.catalogState !== 'ready'">
+          {{ store.submitting ? '비교하는 중…' : '시장 비교하기' }}
+        </StickerButton>
+        <p class="note">추천은 로그인 없이 볼 수 있고, 저장할 때만 로그인이 필요해요.</p>
+      </ReceiptSlip>
     </form>
-  </div>
+  </MarketPage>
 </template>
 
 <style scoped>
 .catalog-error { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
-.layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 24px; align-items: start; }
-.steps { display: grid; gap: 20px; }
-.step { padding: clamp(18px, 2.4vw, 26px); }
-h2 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; margin: 0 0 12px; font-size: 20px; letter-spacing: -0.03em; }
-h2 small { color: var(--color-muted); font-size: 13px; font-weight: 400; letter-spacing: 0; }
+.layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 28px; align-items: start; }
+.steps { display: grid; gap: 26px; }
+h2 { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 0 0 16px; font-family: var(--font-display); font-size: 26px; font-weight: 400; letter-spacing: -0.01em; }
+h2 small { color: var(--ink-soft); font-family: var(--font-note); font-size: 20px; font-weight: 700; letter-spacing: -0.03em; }
+/* 단계 번호: 빨간 매직으로 동그라미 */
 .step__no {
-  display: inline-grid; width: 28px; height: 28px; place-items: center; align-self: center;
-  border-radius: 50%; background: var(--color-primary); color: #fff; font-size: 14px; font-weight: 800;
+  display: inline-grid; flex: none; width: 34px; height: 34px; place-items: center;
+  border: 2.5px solid var(--ink); border-radius: 50%; background: var(--marker); color: #fff;
+  font-family: var(--font-display); font-size: 18px; transform: rotate(-6deg);
 }
 
 .items { margin: 0; padding: 0; list-style: none; }
 .item {
   display: grid;
-  grid-template-columns: 52px minmax(0, 1fr) 160px 128px 40px;
+  grid-template-columns: 52px minmax(0, 1fr) 230px 128px 40px;
   align-items: center;
   gap: 12px;
   padding-block: 12px;
-  border-bottom: 1px solid var(--color-border);
+  border-bottom: 2px dotted rgb(42 31 23 / 0.28);
 }
-.item__name { font-size: 16px; }
+.item__name { font-family: var(--font-display); font-size: 21px; font-weight: 400; }
 .kg {
   display: flex; align-items: center; min-height: 46px; padding-inline: 14px;
-  border: 1px solid var(--color-control-border); border-radius: var(--radius-control); background: var(--color-surface);
+  border: 2px solid var(--ink); border-radius: 10px; background: var(--tag);
 }
-.kg:focus-within { border-color: var(--color-primary); box-shadow: 0 0 0 3px rgb(42 130 100 / 0.2); }
-.kg.is-invalid { border-color: var(--color-danger); }
+.kg:focus-within { box-shadow: 0 0 0 3px var(--leaf); }
+.kg.is-invalid { border-color: var(--marker-ink); }
 .kg input {
-  flex: 1; min-width: 0; padding: 10px 0; border: 0; background: transparent; color: var(--color-text);
+  flex: 1; min-width: 0; padding: 10px 0; border: 0; background: transparent; color: var(--ink);
   font: inherit; text-align: right; -moz-appearance: textfield; appearance: textfield;
 }
 .kg input:focus-visible { outline: none; }
 .kg input::-webkit-outer-spin-button, .kg input::-webkit-inner-spin-button { appearance: none; margin: 0; }
-.kg span { margin-left: 4px; color: var(--color-muted); }
+.kg span { margin-left: 4px; color: var(--ink-soft); }
 
 .icon-button {
   display: grid; width: 40px; height: 40px; place-items: center; border: 0; border-radius: 8px;
-  background: transparent; color: var(--color-muted); font-size: 16px; cursor: pointer;
+  background: transparent; color: var(--ink-soft); font-size: 16px; cursor: pointer;
   transition: background 0.12s, color 0.12s;
 }
-.icon-button:hover { background: var(--color-danger-soft); color: var(--color-danger); }
-.add-button { margin-top: 16px; }
+.icon-button:hover { background: #fdebe7; color: var(--marker-ink); }
+.icon-button:focus-visible { outline: 3px solid var(--leaf); outline-offset: 2px; }
+.add-button { margin-top: 18px; }
 .add-row { max-width: 280px; margin-top: 16px; }
-.error { margin: 10px 0 0; color: var(--color-danger); font-size: 13px; }
+.error { margin: 10px 0 0; color: var(--marker-ink); font-size: 14px; font-weight: 700; }
 
-.fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+/* 담은 품목이 없을 때의 안내 */
+.starter { padding: 6px 0 4px; }
+.starter__lead { margin: 0 0 14px; color: var(--ink-soft); font-family: var(--font-note); font-size: 22px; font-weight: 700; letter-spacing: -0.03em; }
+.starter__chips { display: flex; flex-wrap: wrap; gap: 10px; }
+.starter__chips button {
+  min-height: 44px; padding: 6px 18px; border: 2px dashed var(--ink-soft); border-radius: 999px;
+  background: transparent; color: var(--ink); font-family: var(--font-display); font-size: 18px; cursor: pointer;
+  transition: background 0.12s, border-color 0.12s;
+}
+.starter__chips button:hover { border: 2px solid var(--ink); background: #fff4d6; }
+.starter__chips button:focus-visible { outline: 3px solid var(--leaf); outline-offset: 3px; }
+.starter__loading { margin: 0; color: var(--ink-soft); }
 
+.budget-field { max-width: 360px; margin-bottom: 20px; }
+
+/* 운송비 접이식 영역 */
+.fees-fold > summary {
+  display: inline-flex; align-items: center; min-height: 44px; padding: 6px 18px;
+  border: 2px dashed var(--ink-soft); border-radius: 999px; color: var(--ink);
+  font-family: var(--font-display); font-size: 17px; cursor: pointer; list-style: none;
+}
+.fees-fold > summary::-webkit-details-marker { display: none; }
+.fees-fold > summary::before { content: "+"; margin-right: 8px; font-size: 20px; }
+.fees-fold[open] > summary::before { content: "−"; }
+.fees-fold > summary:hover { border: 2px solid var(--ink); background: #fff4d6; }
+.fees-fold > summary:focus-visible { outline: 3px solid var(--leaf); outline-offset: 3px; }
+.bulk { display: grid; grid-template-columns: auto minmax(0, 220px) auto; align-items: center; gap: 12px; margin: 18px 0 4px; padding-bottom: 14px; border-bottom: 2px solid var(--ink); }
+.bulk label { font-family: var(--font-note); font-size: 20px; font-weight: 700; letter-spacing: -0.03em; }
 .fees { margin: 0; padding: 0; list-style: none; }
 .fees li {
   display: flex; align-items: center; justify-content: space-between; gap: 16px;
-  padding-block: 12px; border-bottom: 1px solid var(--color-border);
+  padding-block: 12px; border-bottom: 2px dotted rgb(42 31 23 / 0.28);
 }
 .fees li:last-child { border-bottom: 0; }
-.fees label { font-weight: 700; }
+.fees label { font-family: var(--font-display); font-size: 20px; }
 .fees__input { width: 240px; }
 
 .summary { position: sticky; top: calc(var(--header-height) + 16px); }
-.summary h2 { margin-bottom: 14px; }
-.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 16px; padding: 0; list-style: none; }
-.chips li { padding: 4px 10px; border-radius: 999px; background: var(--color-primary-soft); color: var(--color-primary-hover); font-size: 13px; font-weight: 700; }
-.chips .chips__empty { background: var(--color-neutral-soft); color: var(--color-muted); font-weight: 400; }
-dl { display: grid; gap: 10px; margin: 0 0 18px; }
-dl div { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; }
-dt { color: var(--color-muted); }
-dd { margin: 0; font-weight: 700; text-align: right; }
-.note { margin: 12px 0 0; color: var(--color-muted); font-size: 12px; text-align: center; text-wrap: balance; }
+.note { margin: 14px 0 0; color: var(--ink-soft); font-size: 13px; text-align: center; text-wrap: balance; }
 
 @media (max-width: 960px) {
   .layout { grid-template-columns: minmax(0, 1fr); }
   .summary { position: static; order: 2; }
-  .fields { grid-template-columns: 1fr; }
 }
 @media (max-width: 640px) {
   .item { grid-template-columns: 44px minmax(0, 1fr) 40px; grid-template-areas: 'thumb name remove' 'variant variant variant' 'kg kg kg'; row-gap: 8px; }
@@ -275,5 +286,6 @@ dd { margin: 0; font-weight: 700; text-align: right; }
   .item > :nth-child(5) { grid-area: remove; }
   .fees li { flex-direction: column; align-items: stretch; gap: 8px; }
   .fees__input { width: 100%; }
+  .bulk { grid-template-columns: minmax(0, 1fr); }
 }
 </style>

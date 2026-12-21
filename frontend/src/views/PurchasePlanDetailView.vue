@@ -166,7 +166,7 @@ async function save() {
       <section aria-labelledby="detail-title">
         <header class="head">
           <h2 id="detail-title">저장 당시 내역</h2>
-          <p>{{ dotted(plan.surveyDate) }} {{ plan.channel === 'retail' ? '소매' : '도매' }} · {{ plan.regionName }} · 예산 {{ won(plan.budget) }}</p>
+          <p>{{ dotted(plan.surveyDate) }} {{ plan.channel === 'retail' ? '소매' : '도매' }} · {{ plan.regionName }} · {{ plan.budget ? `예산 ${won(plan.budget)}` : '예산 제한 없음' }}</p>
         </header>
 
         <UiCard :padded="false" class="table-wrap">
