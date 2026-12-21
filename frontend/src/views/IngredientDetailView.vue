@@ -1,30 +1,37 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import {
   getIngredient, getIngredientHistory, getIngredientPrices,
   getIngredientTrends, getMarkets, getPriceSummary,
 } from '../api/ingredients'
 import MarketPriceChart from '../components/ingredients/MarketPriceChart.vue'
-import PageHeading from '../components/ui/PageHeading.vue'
+import LedgerTable from '../components/market/LedgerTable.vue'
+import MarketHeading from '../components/market/MarketHeading.vue'
+import MarketPage from '../components/market/MarketPage.vue'
+import PaperNote from '../components/market/PaperNote.vue'
+import Stamp from '../components/market/Stamp.vue'
+import StickerButton from '../components/market/StickerButton.vue'
 import UiAlert from '../components/ui/UiAlert.vue'
-import UiBadge from '../components/ui/UiBadge.vue'
-import UiButton from '../components/ui/UiButton.vue'
-import UiCard from '../components/ui/UiCard.vue'
+import UiBreadcrumb from '../components/ui/UiBreadcrumb.vue'
 import UiEmptyState from '../components/ui/UiEmptyState.vue'
 import UiField from '../components/ui/UiField.vue'
 import UiPriceChange from '../components/ui/UiPriceChange.vue'
 import UiSkeleton from '../components/ui/UiSkeleton.vue'
-import UiTable from '../components/ui/UiTable.vue'
-import { dotted, kgPrice } from '../utils/format'
+import { useRecommendationStore } from '../stores/recommendation'
+import { useToastStore } from '../stores/toast'
+import { apiErrorMessage } from '../utils/errors'
+import { dotted, kgPrice, marketLabel } from '../utils/format'
 
 const route = useRoute()
+const router = useRouter()
+const recommendation = useRecommendationStore()
+const toast = useToastStore()
 const ingredient = ref(null)
 const markets = ref([])
 const variantId = ref(null)
 const surveyDate = ref('')
 const marketId = ref(null)
-const historyFrom = ref('')
 const historyTo = ref('')
 const overviewLoading = ref(true)
 const overviewError = ref('')
@@ -54,9 +61,16 @@ const sortedPrices = computed(() => [...(snapshot.value?.prices || [])].sort((a,
   const priceB = b.price_per_kg == null ? Infinity : Number(b.price_per_kg)
   return priceA - priceB
 }))
+// 값이 전부 같거나 변동이 없으면 정보가 없는 열이라 숨긴다. 시세가 쌓여 값이 달라지면 저절로 나타난다.
+const showPrevPrice = computed(() => sortedPrices.value.some(row => row.prev_price_per_kg != null && Number(row.prev_price_per_kg) !== Number(row.price_per_kg)))
+const showDayChange = computed(() => sortedPrices.value.some(row => row.change_1d_pct != null && Number(row.change_1d_pct) !== 0))
+const trendRates = computed(() => trend.value ? [
+  { label: '전일 대비', value: trend.value.change_1d_pct },
+  { label: '전주 대비', value: trend.value.change_1w_pct },
+  { label: '전월 대비', value: trend.value.change_1m_pct },
+] : [])
 const lowestPrice = computed(() => sortedPrices.value.find(row => row.price_per_kg != null)?.price_per_kg ?? null)
 const selectedMarket = computed(() => markets.value.find(market => market.id === marketId.value))
-const invalidHistoryRange = computed(() => historyFrom.value && historyTo.value && historyFrom.value > historyTo.value)
 const hasHistoryPrices = computed(() => history.value.some(row => row.price_per_kg != null))
 
 watch([() => route.params.id, overviewRetry], async ([id], _previous, onCleanup) => {
@@ -70,7 +84,6 @@ watch([() => route.params.id, overviewRetry], async ([id], _previous, onCleanup)
   variantId.value = null
   marketId.value = null
   surveyDate.value = ''
-  historyFrom.value = ''
   historyTo.value = ''
 
   const [detail, marketList, summary] = await Promise.allSettled([
@@ -129,19 +142,19 @@ watch([() => ingredient.value?.id, variantId, surveyDate, pricesRetry], async ([
 
 watch(surveyDate, date => { historyTo.value = date })
 
-watch([() => ingredient.value?.id, variantId, marketId, historyFrom, historyTo, historyRetry], async ([id, variant, market, from, to], _previous, onCleanup) => {
+watch([() => ingredient.value?.id, variantId, marketId, historyTo, historyRetry], async ([id, variant, market, to], _previous, onCleanup) => {
   const controller = new AbortController()
   onCleanup(() => controller.abort())
   history.value = []
   historyError.value = false
   historyLoading.value = false
-  if (!id || !variant || !market || invalidHistoryRange.value) return
+  if (!id || !variant || !market) return
 
   historyLoading.value = true
   try {
     const result = await getIngredientHistory(id, {
       variant_id: variant, market_id: market, channel: 'retail',
-      ...(from ? { from } : {}), ...(to ? { to } : {}),
+      ...(to ? { to } : {}),
     }, controller.signal)
     if (!controller.signal.aborted) history.value = result.series
   } catch {
@@ -151,13 +164,30 @@ watch([() => ingredient.value?.id, variantId, marketId, historyFrom, historyTo, 
   }
 }, { immediate: true })
 
-function variantLabel(variant) {
-  return [variant.variety_name, variant.grade_name].filter(Boolean).join(' · ') || '기본 품종'
+// 지금 보는 품목과 품종을 구매 추천의 장보기 목록에 담고 추천 화면으로 넘어간다.
+const starting = ref(false)
+async function startRecommendation() {
+  if (!ingredient.value || starting.value) return
+  starting.value = true
+  try {
+    const added = await recommendation.addItem(ingredient.value.id, variantId.value)
+    if (added.status === 'unavailable') {
+      toast.info('이 품목은 시장 여러 곳이 같은 날 파는 시세가 없어서 구매 추천으로 비교할 수 없어요.')
+      return
+    }
+    if (added.variantFallback) {
+      toast.info('보고 있던 품종은 비교할 수 없어서, 비교할 수 있는 품종으로 담았어요. 추천 화면에서 바꿀 수 있어요.')
+    }
+    router.push({ name: 'recommendations' })
+  } catch (error) {
+    toast.error(apiErrorMessage(error, '품목을 담지 못했어요. 잠시 후 다시 시도해 주세요.'))
+  } finally {
+    starting.value = false
+  }
 }
 
-function resetHistoryRange() {
-  historyFrom.value = ''
-  historyTo.value = ''
+function variantLabel(variant) {
+  return [variant.variety_name, variant.grade_name].filter(Boolean).join(' · ') || '기본 품종'
 }
 
 function showHistory(id) {
@@ -167,25 +197,30 @@ function showHistory(id) {
 </script>
 
 <template>
-  <div>
-    <PageHeading :title="ingredient?.name || '식자재 상세'" :breadcrumbs="breadcrumbs" description="품종과 등급별 시장 시세 · kg당 소매 가격" />
+  <MarketPage>
+    <UiBreadcrumb :items="breadcrumbs" />
+    <MarketHeading level="h1" :title="ingredient?.name || '식자재 상세'" note="품종과 등급별 시장 시세 · kg당 소매 가격">
+      <StickerButton v-if="ingredient?.variants.length" :disabled="starting" @click="startRecommendation">
+        {{ starting ? '담는 중…' : '이 품목으로 구매 추천' }} <span aria-hidden="true">→</span>
+      </StickerButton>
+    </MarketHeading>
 
-    <UiCard v-if="overviewLoading" role="status" aria-label="식자재 조회 중" class="loading-block">
+    <PaperNote v-if="overviewLoading" role="status" aria-label="식자재 조회 중" class="loading-block">
       <UiSkeleton height="46px" />
       <UiSkeleton height="200px" />
-    </UiCard>
-    <UiCard v-else-if="overviewError">
+    </PaperNote>
+    <PaperNote v-else-if="overviewError">
       <UiEmptyState :title="overviewError" icon="exclamation-circle">
-        <UiButton @click="overviewRetry++">다시 시도</UiButton>
-        <UiButton :to="{ name: 'ingredients' }" variant="outline">목록으로</UiButton>
+        <StickerButton size="sm" @click="overviewRetry++">다시 시도</StickerButton>
+        <StickerButton size="sm" variant="ghost" :to="{ name: 'ingredients' }">목록으로</StickerButton>
       </UiEmptyState>
-    </UiCard>
+    </PaperNote>
     <template v-else-if="ingredient">
-      <UiCard v-if="!ingredient.variants.length">
+      <PaperNote v-if="!ingredient.variants.length">
         <UiEmptyState title="조회할 품종이 없어요" description="등록된 품종·등급 정보가 없습니다." />
-      </UiCard>
+      </PaperNote>
       <template v-else>
-        <UiCard class="criteria">
+        <PaperNote class="criteria">
           <UiField label="품종 / 등급" v-slot="{ controlAttrs }">
             <select v-model="variantId" v-bind="controlAttrs">
               <option v-for="variant in ingredient.variants" :key="variant.id" :value="variant.id">{{ variantLabel(variant) }}</option>
@@ -194,138 +229,125 @@ function showHistory(id) {
           <UiField label="기준 조사일" hint="선택하지 않으면 실제 최신 시세를 조회합니다." v-slot="{ controlAttrs }">
             <input v-model="surveyDate" v-bind="controlAttrs" type="date">
           </UiField>
-          <UiButton variant="outline" :disabled="!surveyDate" @click="surveyDate = ''">최신 조사일</UiButton>
-        </UiCard>
+          <StickerButton variant="ghost" size="sm" :disabled="!surveyDate" @click="surveyDate = ''">최신 조사일</StickerButton>
+        </PaperNote>
 
         <section class="detail-section" aria-labelledby="market-prices-title">
-          <div class="section-heading">
-            <div>
-              <h2 id="market-prices-title">시장별 가격 비교</h2>
-              <p v-if="snapshot?.survey_date">{{ dotted(snapshot.survey_date) }} 조사 · 소매 · 원/kg</p>
-              <p v-else-if="surveyDate">{{ dotted(surveyDate) }} 기준 조회</p>
-            </div>
-            <UiBadge v-if="snapshot?.prices.length">{{ snapshot.prices.length }}곳 비교</UiBadge>
-          </div>
-          <UiCard v-if="pricesLoading" role="status" aria-label="시세 조회 중" class="loading-block">
+          <MarketHeading
+            id="market-prices-title"
+            title="시장별 가격 비교"
+            :note="snapshot?.survey_date ? `${dotted(snapshot.survey_date)} 조사 · 소매 · 원/kg` : surveyDate ? `${dotted(surveyDate)} 기준 조회` : ''"
+          />
+          <PaperNote v-if="pricesLoading" role="status" aria-label="시세 조회 중" class="loading-block">
             <UiSkeleton v-for="n in 3" :key="n" height="34px" />
-          </UiCard>
-          <UiCard v-else-if="priceError">
+          </PaperNote>
+          <PaperNote v-else-if="priceError">
             <UiEmptyState title="시장 가격을 불러오지 못했어요" icon="exclamation-circle">
-              <UiButton @click="pricesRetry++">다시 시도</UiButton>
+              <StickerButton size="sm" @click="pricesRetry++">다시 시도</StickerButton>
             </UiEmptyState>
-          </UiCard>
-          <UiCard v-else-if="!sortedPrices.length">
+          </PaperNote>
+          <PaperNote v-else-if="!sortedPrices.length">
             <UiEmptyState title="수집된 시장 시세가 없어요" description="다른 품종·등급이나 조사일을 선택해 주세요." icon="calendar-x">
-              <UiButton v-if="surveyDate" variant="outline" @click="surveyDate = ''">최신 시세 확인</UiButton>
+              <StickerButton v-if="surveyDate" size="sm" variant="ghost" @click="surveyDate = ''">최신 시세 확인</StickerButton>
             </UiEmptyState>
-          </UiCard>
-          <UiTable v-else caption="시장별 kg당 가격과 직전 조사일 대비">
-            <thead><tr><th scope="col">시장</th><th scope="col" class="num">kg당 가격</th><th scope="col" class="num">직전 조사 가격</th><th scope="col" class="num">전일 대비</th><th scope="col">가격 추이</th></tr></thead>
+          </PaperNote>
+          <LedgerTable v-else caption="시장별 kg당 가격과 직전 조사일 대비">
+            <thead><tr><th scope="col">시장</th><th scope="col" class="num">kg당 가격</th><th v-if="showPrevPrice" scope="col" class="num col-prev">직전 조사 가격</th><th v-if="showDayChange" scope="col" class="num col-change">전일 대비</th><th scope="col">가격 추이</th></tr></thead>
             <tbody>
               <tr v-for="row in sortedPrices" :key="row.market_id" :class="{ 'best-row': lowestPrice != null && Number(row.price_per_kg) === Number(lowestPrice) && row.price_per_kg != null }">
                 <th scope="row">
-                  <div class="market-name">{{ row.market_name }} <UiBadge v-if="row.price_per_kg != null && lowestPrice != null && Number(row.price_per_kg) === Number(lowestPrice)">최저가</UiBadge></div>
+                  <div class="market-name">{{ marketLabel(row.market_name) }} <Stamp v-if="row.price_per_kg != null && lowestPrice != null && Number(row.price_per_kg) === Number(lowestPrice)" tone="marker">최저가</Stamp></div>
                 </th>
                 <td class="num current-price">{{ kgPrice(row.price_per_kg) }}</td>
-                <td class="num">{{ kgPrice(row.prev_price_per_kg) }}</td>
-                <td class="num"><UiPriceChange v-if="row.change_1d_pct != null" :percent="Number(row.change_1d_pct)" :digits="2" /><span v-else class="muted">—</span></td>
-                <td><UiButton size="small" variant="outline" :disabled="!markets.some(market => market.id === row.market_id)" @click="showHistory(row.market_id)">추이 보기</UiButton></td>
+                <td v-if="showPrevPrice" class="num col-prev">{{ kgPrice(row.prev_price_per_kg) }}</td>
+                <td v-if="showDayChange" class="num col-change"><UiPriceChange v-if="row.change_1d_pct != null" :percent="Number(row.change_1d_pct)" :digits="2" /><span v-else class="muted">—</span></td>
+                <td><StickerButton size="sm" variant="ghost" :disabled="!markets.some(market => market.id === row.market_id)" @click="showHistory(row.market_id)">추이 보기</StickerButton></td>
               </tr>
             </tbody>
-          </UiTable>
-        </section>
+          </LedgerTable>
 
-        <section class="detail-section" aria-labelledby="trend-title">
-          <div class="section-heading">
-            <div>
-              <h2 id="trend-title">평균 시세 및 등락률</h2>
-              <p v-if="trend?.survey_date">{{ dotted(trend.survey_date) }} 조사</p>
-            </div>
-          </div>
-          <UiCard v-if="pricesLoading" role="status" aria-label="평균 시세 조회 중"><UiSkeleton height="92px" /></UiCard>
-          <UiCard v-else-if="trendError">
-            <UiEmptyState title="평균 시세를 불러오지 못했어요" icon="exclamation-circle"><UiButton @click="pricesRetry++">다시 시도</UiButton></UiEmptyState>
-          </UiCard>
-          <UiCard v-else-if="!trend?.survey_date"><UiEmptyState title="해당 기준의 평균·등락 자료가 없어요" icon="bar-chart" /></UiCard>
-          <div v-else class="trend-grid">
-            <UiCard tone="soft" class="trend-stat"><span>kg당 평균가</span><strong>{{ kgPrice(trend.avg_price_per_kg) }}</strong></UiCard>
-            <UiCard v-for="item in [{ label: '전일 대비', value: trend.change_1d_pct }, { label: '전주 대비', value: trend.change_1w_pct }, { label: '전월 대비', value: trend.change_1m_pct }]" :key="item.label" class="trend-stat">
-              <span>{{ item.label }}</span>
-              <strong v-if="item.value != null"><UiPriceChange :percent="Number(item.value)" :digits="2" /></strong>
-              <p v-else class="no-rate">비교 자료 없음</p>
-            </UiCard>
-          </div>
+          <!-- 평균 시세와 등락률은 표와 같은 날의 자료라 표 아래에 한 줄로 붙인다 -->
+          <PaperNote v-if="trend?.survey_date" class="trend-strip" :padded="false" role="group" aria-label="평균 시세 및 등락률">
+            <p class="trend-strip__avg"><span>kg당 평균가</span><strong>{{ kgPrice(trend.avg_price_per_kg) }}</strong></p>
+            <ul class="trend-strip__rates">
+              <li v-for="item in trendRates" :key="item.label">
+                <span>{{ item.label }}</span>
+                <UiPriceChange v-if="item.value != null" :percent="Number(item.value)" :digits="2" />
+                <span v-else class="no-rate">자료 없음</span>
+              </li>
+            </ul>
+          </PaperNote>
+          <p v-else-if="trendError" class="trend-note">평균 시세를 불러오지 못했어요. <button class="retry-link" type="button" @click="pricesRetry++">다시 시도</button></p>
         </section>
 
         <section ref="historySection" class="detail-section" aria-labelledby="history-title">
-          <div class="section-heading"><div><h2 id="history-title">시장별 가격 추이</h2><p>선택한 시장의 실제 조사일별 kg당 가격</p></div></div>
-          <UiCard class="history-card">
+          <MarketHeading id="history-title" title="시장별 가격 추이" note="선택한 시장의 실제 조사일별 kg당 가격" />
+          <PaperNote class="history-card">
             <UiAlert v-if="marketError" tone="danger">시장 목록을 불러오지 못했습니다. <button class="retry-link" type="button" @click="overviewRetry++">다시 시도</button></UiAlert>
             <template v-else-if="markets.length">
               <div class="history-filters">
-                <UiField label="시장" v-slot="{ controlAttrs }"><select v-model="marketId" v-bind="controlAttrs"><option v-for="market in markets" :key="market.id" :value="market.id">{{ market.name }}</option></select></UiField>
-                <UiField label="시작일" v-slot="{ controlAttrs }"><input v-model="historyFrom" v-bind="controlAttrs" type="date"></UiField>
-                <UiField label="종료일" :error="invalidHistoryRange ? '시작일 이후로 선택해 주세요.' : undefined" v-slot="{ controlAttrs }"><input v-model="historyTo" v-bind="controlAttrs" type="date"></UiField>
-                <UiButton variant="outline" :disabled="!historyFrom && !historyTo" @click="resetHistoryRange">전체 기간</UiButton>
+                <UiField label="시장" v-slot="{ controlAttrs }"><select v-model="marketId" v-bind="controlAttrs"><option v-for="market in markets" :key="market.id" :value="market.id">{{ marketLabel(market.name) }}</option></select></UiField>
               </div>
-              <div v-if="invalidHistoryRange" class="muted status-text">시작일과 종료일을 확인해 주세요.</div>
-              <div v-else-if="historyLoading" class="status-text" role="status" aria-label="가격 추이 조회 중"><UiSkeleton height="240px" /></div>
-              <UiEmptyState v-else-if="historyError" title="가격 추이를 불러오지 못했어요" icon="exclamation-circle"><UiButton @click="historyRetry++">다시 시도</UiButton></UiEmptyState>
-              <UiEmptyState v-else-if="!hasHistoryPrices" title="수집된 추이 자료가 없어요" description="다른 시장이나 조회 기간을 선택해 주세요." icon="graph-up" />
+              <div v-if="historyLoading" class="status-text" role="status" aria-label="가격 추이 조회 중"><UiSkeleton height="240px" /></div>
+              <UiEmptyState v-else-if="historyError" title="가격 추이를 불러오지 못했어요" icon="exclamation-circle"><StickerButton size="sm" @click="historyRetry++">다시 시도</StickerButton></UiEmptyState>
+              <UiEmptyState v-else-if="!hasHistoryPrices" title="수집된 추이 자료가 없어요" description="다른 시장을 선택해 주세요." icon="graph-up" />
               <template v-else>
-                <p class="history-caption">{{ selectedMarket?.name }} <span class="muted">{{ dotted(history[0].survey_date) }} ~ {{ dotted(history[history.length - 1].survey_date) }}</span></p>
-                <MarketPriceChart :series="history" :market-name="selectedMarket?.name || ''" />
+                <p class="history-caption">{{ marketLabel(selectedMarket?.name) }} <span class="muted">{{ dotted(history[0].survey_date) }} ~ {{ dotted(history[history.length - 1].survey_date) }}</span></p>
+                <MarketPriceChart :series="history" :market-name="marketLabel(selectedMarket?.name) || ''" />
               </template>
               <details v-if="history.length && !historyLoading" class="history-data">
                 <summary>조사일별 가격 데이터 보기</summary>
-                <UiTable caption="조사일별 kg당 가격">
+                <LedgerTable caption="조사일별 kg당 가격">
                   <thead><tr><th scope="col">조사일</th><th scope="col" class="num">kg당 가격</th></tr></thead>
                   <tbody><tr v-for="row in history" :key="row.survey_date"><td>{{ dotted(row.survey_date) }}</td><td class="num">{{ kgPrice(row.price_per_kg) }}</td></tr></tbody>
-                </UiTable>
+                </LedgerTable>
               </details>
             </template>
             <UiEmptyState v-else title="등록된 시장이 없어요" icon="shop" />
-          </UiCard>
+          </PaperNote>
         </section>
       </template>
     </template>
-  </div>
+  </MarketPage>
 </template>
 
 <style scoped>
 .criteria { display: grid; grid-template-columns: minmax(180px, 1fr) minmax(190px, 1fr) auto; gap: 16px; align-items: start; }
-.criteria > :deep(.ui-button) { margin-top: 27px; min-height: 46px; }
-.detail-section { margin-top: 32px; scroll-margin-top: calc(var(--header-height) + 16px); }
-.section-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-bottom: 14px; }
-.section-heading h2 { margin: 0; font-size: 22px; letter-spacing: -.025em; }
-.section-heading p { margin: 4px 0 0; color: var(--color-muted); font-size: 14px; }
+.criteria > :deep(.sticker-btn) { margin-top: 31px; }
+.detail-section { margin-top: 44px; scroll-margin-top: calc(var(--header-height) + 16px); }
 .loading-block { display: grid; gap: 12px; }
-.market-name { display: flex; align-items: center; gap: 8px; }
-.current-price { font-weight: 800; }
-.best-row > * { background: var(--color-primary-soft); }
-.best-row .current-price { color: var(--color-primary-hover); }
-.muted { color: var(--color-muted); }
-.trend-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
-.trend-stat { display: grid; gap: 12px; align-content: start; min-height: 112px; }
-.trend-stat > span { color: var(--color-muted); font-size: 14px; font-weight: 600; }
-.trend-stat > strong { font-size: clamp(21px, 3vw, 28px); letter-spacing: -.035em; }
-.no-rate { margin: 0; color: var(--color-muted); font-size: 15px; }
-.history-filters { display: grid; grid-template-columns: minmax(130px, 1fr) repeat(2, minmax(135px, 1fr)) auto; gap: 12px; align-items: start; }
-.history-filters > :deep(.ui-button) { margin-top: 27px; min-height: 46px; }
-.history-caption { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; margin: 22px 0 12px; font-weight: 700; }
-.history-caption .muted { font-size: 13px; font-weight: 400; }
-.history-data { margin-top: 18px; }
-.history-data summary { cursor: pointer; font-size: 14px; font-weight: 600; color: var(--color-primary-hover); }
+.market-name { display: flex; align-items: center; gap: 10px; }
+/* 간판 글꼴의 쉼표는 작은 크기에서 점으로 보여서, 표의 가격은 본문 글꼴로 쓴다 */
+.current-price { font-size: 18px; font-weight: 800; }
+.best-row > * { background: #fff4d6; }
+.best-row .current-price { color: var(--marker); }
+.muted { color: var(--ink-soft); }
+.trend-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 36px; margin-top: 22px; padding: 14px 24px; }
+.trend-strip__avg { display: flex; align-items: baseline; gap: 12px; margin: 0; }
+.trend-strip__avg span { color: var(--ink-soft); font-family: var(--font-note); font-size: 21px; font-weight: 700; letter-spacing: -0.03em; }
+.trend-strip__avg strong { color: var(--marker); font-family: var(--font-display); font-size: 28px; font-weight: 400; letter-spacing: -0.02em; }
+.trend-strip__rates { display: flex; flex-wrap: wrap; gap: 8px 28px; margin: 0; padding: 0; list-style: none; }
+.trend-strip__rates li { display: flex; align-items: baseline; gap: 8px; font-size: 15px; }
+.trend-strip__rates li > span:first-child { color: var(--ink-soft); font-family: var(--font-note); font-size: 20px; font-weight: 700; letter-spacing: -0.03em; }
+.no-rate { color: var(--ink-soft); font-size: 14px; }
+.trend-note { margin: 16px 0 0; color: var(--ink-soft); font-size: 14px; }
+.history-filters { max-width: 320px; }
+.history-caption { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; margin: 24px 0 12px; font-family: var(--font-display); font-size: 22px; }
+.history-caption .muted { font-family: var(--font-note); font-size: 20px; font-weight: 700; }
+.history-data { margin-top: 20px; }
+.history-data summary { cursor: pointer; color: var(--marker-ink); font-family: var(--font-note); font-size: 21px; font-weight: 700; }
 .history-data[open] summary { margin-bottom: 12px; }
 .status-text { margin-top: 18px; }
 .retry-link { border: 0; background: transparent; color: inherit; text-decoration: underline; cursor: pointer; font: inherit; font-weight: 700; }
 @media (max-width: 730px) {
-  .criteria, .history-filters, .trend-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .criteria > :deep(.ui-button) { margin-top: 0; }
+  .criteria { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .criteria > :deep(.sticker-btn) { margin-top: 0; }
 }
 @media (max-width: 430px) {
-  .criteria, .history-filters { grid-template-columns: 1fr; }
-  .history-filters > :deep(.ui-button) { margin-top: 0; }
-  .section-heading h2 { font-size: 20px; }
+  .criteria { grid-template-columns: 1fr; }
+}
+/* 좁은 화면에서는 "직전 조사 가격"과 "전일 대비" 열을 숨긴다(아래 평균 시세 영역에 같은 정보가 있다) */
+@media (max-width: 640px) {
+  .col-prev, .col-change { display: none; }
 }
 </style>
