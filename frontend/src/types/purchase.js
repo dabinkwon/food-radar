@@ -1,5 +1,5 @@
-// 구매 계획 화면이 다루는 데이터 모양. (설계서 6장 8~12, 18번 API 기준. 지금은 stores/purchases.js의 camelCase 모양)
-// API 연결 시 응답(snake_case, *_krw)을 이 모양으로 바꿔 store에 넣는다.
+// 구매 계획 화면이 다루는 데이터 모양. (설계서 6장 8~12, 18번 API 기준)
+// stores/purchases.js가 서버 응답(snake_case, *_krw)을 아래 camelCase 모양으로 바꿔 화면에 준다.
 
 /**
  * 저장 당시 항목. 단가는 저장 시점 값이라 이후 시세가 바뀌어도 유지된다.

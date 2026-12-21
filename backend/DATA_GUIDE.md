@@ -5,7 +5,7 @@
 사용자 관점의 흐름은 [DATA_USAGE.md](DATA_USAGE.md)를 참고하세요.
 
 - 구현됨: `ingredients`(모델, 수집, 시세 조회 API), `recommendations`, `purchases`(구매 계획·월별 요약·영수증 분석), `community`
-- 남은 일: 프런트의 mock을 실제 API로 교체 (아래 4번 참고)
+- 프런트 연동: 시세 조회·추천·구매 계획·영수증 분석 완료. 커뮤니티 화면은 아직 없음
 
 ---
 
@@ -191,7 +191,8 @@ candidates.sort()                                 # 총액 오름차순, 상위 
 - 비교는 **같은 조사일 + 같은 채널 + 같은 품종**끼리만 합니다.
 - 시세에 없는 시장은 `by_market`에 나타나지 않으므로 `Market`을 지역으로 조회해 "가격 전혀 없음"도 `excluded`에 넣어야 합니다.
 - 위 조사일 선택 코드는 현재 DB(감자·양파·대파, 서울 소매)로 실행해 `2026-12-14`가 나오는 것을 확인했습니다. 나머지 코드는 흐름을 보여 주는 초안입니다.
-- 프런트의 `stores/recommendation.js`의 `result`가 같은 계산을 mock으로 하고 있어, API 연동 시 이 부분만 교체하면 됩니다.
+- 프런트의 `stores/recommendation.js`가 이 API를 호출해 결과를 화면용 모양으로 바꿉니다.
+- 품목 선택에는 `GET /ingredients/?comparable=true`(상세는 `/ingredients/{id}/?comparable=true`)를 씁니다. 서울 소매에서 같은 조사일에 2곳 이상이 kg 환산가를 가진 품종만 돌려주며, 옵션이 없으면 전체를 돌려줍니다.
 
 ### F03 구매 계획 저장 — 구현됨 (`purchases` 앱)
 
@@ -262,7 +263,7 @@ PurchasePlan.objects.filter(
 
 ---
 
-## 4. 프런트 mock → 실제 데이터 대응
+## 4. 프런트 mock → 실제 데이터 대응 (연동 전 기록)
 
 `frontend/src/data/recommendationMock.js`의 값이 실제로 무엇이 되는지입니다.
 

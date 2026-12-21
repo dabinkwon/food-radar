@@ -1,31 +1,36 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import PageHeading from '../components/ui/PageHeading.vue'
 import PlanStatusBadge from '../components/purchase/PlanStatusBadge.vue'
+import UiAlert from '../components/ui/UiAlert.vue'
 import UiButton from '../components/ui/UiButton.vue'
 import UiChip from '../components/ui/UiChip.vue'
 import UiIcon from '../components/ui/UiIcon.vue'
 import UiEmptyState from '../components/ui/UiEmptyState.vue'
 import UiStat from '../components/ui/UiStat.vue'
 import UiTable from '../components/ui/UiTable.vue'
+import { useAuthStore } from '../stores/auth'
 import { usePurchaseStore } from '../stores/purchases'
 import { monthDay, todayISO, won } from '../utils/format'
 
 const router = useRouter()
+const auth = useAuthStore()
 const store = usePurchaseStore()
 
-// 구매 계획이 있는 달과 이번 달을 최근 순으로 보여 주고, 처음에는 가장 최근 달을 고른다.
+// 구매 계획이 있는 달과 이번 달을 최근 순으로 보여 주고, 처음에는 이번 달을 고른다.
+const month = ref(todayISO().slice(0, 7))
 const months = computed(() => {
   const set = new Set(store.plans.map((p) => (p.purchasedAt ?? p.createdAt).slice(0, 7)))
   set.add(todayISO().slice(0, 7))
+  set.add(month.value)
   return [...set].sort().reverse()
 })
-const month = ref(months.value[0])
 const monthLabel = (m) => `${m.slice(0, 4)}년 ${Number(m.slice(5))}월`
 const filter = ref('all')
 
-const summary = computed(() => store.monthSummary(month.value))
+const summary = ref({ actual: 0, estimated: 0, count: 0 })
+const summaryError = ref(false)
 const gap = computed(() => summary.value.actual - summary.value.estimated)
 const gapText = computed(() => (gap.value === 0 ? '0원' : `${gap.value < 0 ? '−' : '+'}${won(Math.abs(gap.value))}`))
 
@@ -37,17 +42,59 @@ const counts = computed(() => ({
 const rows = computed(() => store.sorted.filter((p) => filter.value === 'all' || p.status === filter.value))
 
 const nextPending = computed(() => store.sorted.find((p) => p.status === 'planned'))
-const itemsLabel = (plan) => (plan.items.length > 1 ? `${plan.items[0].name} 외 ${plan.items.length - 1}품목` : plan.items[0].name)
+const itemsLabel = (plan) => {
+  const [first, ...rest] = plan.itemNames
+  if (!first) return ''
+  return rest.length ? `${first} 외 ${rest.length}품목` : first
+}
 const open = (plan) => router.push({ name: 'purchase-plan-detail', params: { id: plan.id } })
+
+// 로그인 상태가 바뀌면 목록을 다시 받고, 로그아웃하면 이전 사용자의 내역을 비운다.
+const retry = ref(0)
+watch([() => auth.isAuthenticated, () => auth.account?.id, retry], ([loggedIn], _previous, onCleanup) => {
+  const controller = new AbortController()
+  onCleanup(() => controller.abort())
+  if (!loggedIn) return store.reset()
+  store.loadPlans(controller.signal)
+}, { immediate: true })
+
+watch([() => auth.isAuthenticated, () => auth.account?.id, month, retry], async ([loggedIn, , selected], _previous, onCleanup) => {
+  const controller = new AbortController()
+  onCleanup(() => controller.abort())
+  summaryError.value = false
+  summary.value = { actual: 0, estimated: 0, count: 0 }
+  if (!loggedIn) return
+  try {
+    const data = await store.loadSummary(selected, controller.signal)
+    if (!controller.signal.aborted) summary.value = data
+  } catch {
+    if (!controller.signal.aborted) summaryError.value = true
+  }
+}, { immediate: true })
 </script>
 
 <template>
   <div>
     <PageHeading title="구매 관리" description="저장한 구매 계획과 실제 지출을 한곳에서 확인해요." />
 
+    <UiEmptyState
+      v-if="!auth.isAuthenticated"
+      :title="auth.restoring ? '로그인 상태를 확인하는 중이에요' : '로그인이 필요해요'"
+      description="구매 계획과 지출은 내 계정에만 저장돼요. 로그인해 주세요."
+      icon="basket"
+    >
+      <UiButton v-if="!auth.restoring" :to="{ name: 'login', query: { redirect: '/purchase-plans' } }">로그인하기</UiButton>
+    </UiEmptyState>
+
+    <template v-else>
+    <UiAlert v-if="store.status === 'error'" tone="danger" class="load-error">
+      구매 계획을 불러오지 못했어요.
+      <UiButton size="small" variant="outline" @click="retry++">다시 시도</UiButton>
+    </UiAlert>
+
     <section v-if="nextPending" class="todo" aria-label="기록할 구매">
       <div>
-        <strong>구매 후 기록하지 않은 계획이 {{ summary.pending }}건 있어요</strong>
+        <strong>구매 후 기록하지 않은 계획이 {{ counts.planned }}건 있어요</strong>
         <p>{{ nextPending.marketName }} · {{ itemsLabel(nextPending) }} · 예상 {{ won(nextPending.estimatedTotal) }}. 영수증을 올리면 지출이 바로 반영돼요.</p>
       </div>
       <UiButton :to="{ name: 'purchase-plan-detail', params: { id: nextPending.id } }">
@@ -64,6 +111,7 @@ const open = (plan) => router.push({ name: 'purchase-plan-detail', params: { id:
         </select>
       </label>
     </header>
+    <UiAlert v-if="summaryError" tone="danger" class="load-error">월별 요약을 불러오지 못했어요.</UiAlert>
     <section class="stats" aria-labelledby="summary-title">
       <UiStat
         tone="primary"
@@ -79,8 +127,8 @@ const open = (plan) => router.push({ name: 'purchase-plan-detail', params: { id:
       />
       <UiStat
         label="완료 전 계획"
-        :value="`${summary.pending}건`"
-        :note="summary.pending ? '구매 후 영수증으로 지출을 기록하세요' : '기록할 계획이 없어요'"
+        :value="`${counts.planned}건`"
+        :note="counts.planned ? '구매 후 영수증으로 지출을 기록하세요' : '기록할 계획이 없어요'"
       />
     </section>
 
@@ -98,7 +146,13 @@ const open = (plan) => router.push({ name: 'purchase-plan-detail', params: { id:
       </header>
 
       <UiEmptyState
-        v-if="!rows.length"
+        v-if="!rows.length && store.status === 'loading'"
+        title="구매 계획을 불러오는 중이에요"
+        description="잠시만 기다려 주세요."
+        icon="basket"
+      />
+      <UiEmptyState
+        v-else-if="!rows.length"
         :title="store.plans.length ? '이 상태의 계획이 없어요' : '아직 저장한 구매 계획이 없어요'"
         description="구매 추천에서 시장을 고르고 계획을 저장해 보세요."
         icon="basket"
@@ -135,10 +189,12 @@ const open = (plan) => router.push({ name: 'purchase-plan-detail', params: { id:
         </tbody>
       </UiTable>
     </section>
+    </template>
   </div>
 </template>
 
 <style scoped>
+.load-error { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 16px; }
 .month { display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 700; }
 .month .ui-control { width: auto; min-width: 150px; min-height: 40px; font-weight: 400; }
 .todo {
