@@ -1,4 +1,4 @@
-from decimal import ROUND_HALF_UP
+from decimal import ROUND_HALF_UP, Decimal
 
 from rest_framework import serializers
 
@@ -68,13 +68,32 @@ class PriceSummarySerializer(serializers.ModelSerializer):
     ingredient_id = serializers.IntegerField(source='variant.ingredient_id', read_only=True)
     ingredient_name = serializers.CharField(source='variant.ingredient.name', read_only=True)
     market_name = serializers.CharField(source='market.name', read_only=True)
+    # 대표 시세는 한 시장의 가격이므로, 같은 날 같은 지역에서 가장 싼 값과 비교한 시장 수를 함께 준다.
+    lowest_price_per_kg = serializers.SerializerMethodField()
+    lowest_market_name = serializers.SerializerMethodField()
+    market_count = serializers.SerializerMethodField()
 
     class Meta:
         model = MarketPrice
         fields = (
             'ingredient_id', 'ingredient_name', 'variant_id',
             'market_name', 'survey_date', 'price_per_kg',
+            'lowest_price_per_kg', 'lowest_market_name', 'market_count',
         )
+
+    def _stat(self, row, index):
+        stat = self.context.get('comparison', {}).get(row.pk)
+        return stat[index] if stat else None
+
+    def get_lowest_price_per_kg(self, row):
+        price = self._stat(row, 0)
+        return None if price is None else format(price.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP), 'f')
+
+    def get_lowest_market_name(self, row):
+        return self._stat(row, 1)
+
+    def get_market_count(self, row):
+        return self._stat(row, 2)
 
 
 class SurveyDateField(serializers.DateField):

@@ -373,7 +373,24 @@ class IngredientPriceAPITests(APITestCase):
             'ingredient_id': self.ingredient.pk, 'ingredient_name': '감자',
             'variant_id': self.variant.pk, 'market_name': '서울시장',
             'survey_date': self.latest_date.isoformat(), 'price_per_kg': '1250.00',
+            # 같은 지역(서울)에는 이 시장 하나뿐이라 자기 자신이 최저가다. 다른 지역·단위 시세는 섞이지 않는다.
+            'lowest_price_per_kg': '1250.00', 'lowest_market_name': '서울시장', 'market_count': 1,
         }])
+
+    def test_summary_reports_the_lowest_price_among_markets_of_the_same_day_and_region(self):
+        cheaper = Market.objects.create(
+            name='서울싼시장', market_code='004', region_code='1101', region_name='서울',
+        )
+        self.create_price(cheaper, self.latest_date, 980)
+        # 다른 날짜의 더 싼 가격은 비교 대상이 아니다.
+        self.create_price(cheaper, self.previous_date, 500)
+
+        row = self.client.get(reverse('ingredients:price-summary')).json()[0]
+        # 대표 시세는 그대로 한 시장의 값이다.
+        self.assertEqual((row['market_name'], row['price_per_kg']), ('서울시장', '1250.00'))
+        self.assertEqual(row['lowest_price_per_kg'], '980.00')
+        self.assertEqual(row['lowest_market_name'], '서울싼시장')
+        self.assertEqual(row['market_count'], 2)
 
 
 def api_row(market_code, unit='kg', kg_price='1000', variety_code='01', date='20261211'):

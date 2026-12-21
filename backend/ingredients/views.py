@@ -9,6 +9,7 @@ from rest_framework.views import APIView
 
 from .models import Ingredient, Market, MarketPrice, PriceTrend, Variant
 from .services.comparable import comparable_variant_ids
+from .services.price_comparison import comparison_stats
 from .serializers import (
     IngredientDetailSerializer,
     IngredientSerializer,
@@ -274,3 +275,8 @@ class PriceSummaryView(ListAPIView):
             .select_related('variant__ingredient', 'market')
             .order_by('variant__ingredient__name', 'variant__ingredient_id')
         )
+
+    def list(self, request, *args, **kwargs):
+        rows = list(self.filter_queryset(self.get_queryset()))
+        context = {**self.get_serializer_context(), 'comparison': comparison_stats(rows)}
+        return Response(self.get_serializer(rows, many=True, context=context).data)
