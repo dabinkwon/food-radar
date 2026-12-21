@@ -8,6 +8,9 @@ const props = defineProps({
   marketName: { type: String, required: true },
 })
 
+// 테마 색을 그대로 따른다(assets/market-theme.css). 값을 못 읽으면 기본색을 쓴다.
+const themeColor = (name, fallback) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback
+
 const canvas = ref(null)
 const dayInMs = 86400000
 let chart
@@ -35,9 +38,9 @@ watch([canvas, () => props.series, () => props.marketName], () => {
           x: dayNumber(row.survey_date),
           y: row.price_per_kg == null ? null : Number(row.price_per_kg),
         })),
-        borderColor: '#2a8264',
-        backgroundColor: '#2a8264',
-        borderWidth: 2,
+        borderColor: themeColor('--marker', '#2a8264'),
+        backgroundColor: themeColor('--ink', '#2a8264'),
+        borderWidth: 3,
         pointRadius: 4,
         pointHoverRadius: 6,
         spanGaps: false,
@@ -59,12 +62,12 @@ watch([canvas, () => props.series, () => props.marketName], () => {
         x: {
           type: 'linear',
           grid: { display: false },
-          ticks: { precision: 0, maxTicksLimit: 7, callback: day => dotted(isoDate(day)).slice(5) },
+          ticks: { precision: 0, maxTicksLimit: 7, color: themeColor('--ink-soft', '#5d625f'), callback: day => dotted(isoDate(day)).slice(5) },
         },
         y: {
           title: { display: true, text: '원/kg' },
-          ticks: { callback: value => Number(value).toLocaleString('ko-KR') },
-          grid: { color: '#e7e9e5' },
+          ticks: { color: themeColor('--ink-soft', '#5d625f'), callback: value => Number(value).toLocaleString('ko-KR') },
+          grid: { color: 'rgb(42 31 23 / 0.14)', borderDash: [5, 5] },
         },
       },
     },
