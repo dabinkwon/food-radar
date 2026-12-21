@@ -3,12 +3,12 @@ import { computed, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { getPosts } from '../api/community'
 import { getMarkets } from '../api/ingredients'
-import PageHeading from '../components/ui/PageHeading.vue'
+import MarketHeading from '../components/market/MarketHeading.vue'
+import MarketPage from '../components/market/MarketPage.vue'
+import PaperNote from '../components/market/PaperNote.vue'
+import Stamp from '../components/market/Stamp.vue'
+import StickerButton from '../components/market/StickerButton.vue'
 import UiAlert from '../components/ui/UiAlert.vue'
-import UiBadge from '../components/ui/UiBadge.vue'
-import UiButton from '../components/ui/UiButton.vue'
-import UiCard from '../components/ui/UiCard.vue'
-import UiChip from '../components/ui/UiChip.vue'
 import UiEmptyState from '../components/ui/UiEmptyState.vue'
 import UiIcon from '../components/ui/UiIcon.vue'
 import UiPagination from '../components/ui/UiPagination.vue'
@@ -89,45 +89,45 @@ watch(marketRetry, async (_next, _previous, onCleanup) => {
 </script>
 
 <template>
-  <div>
-    <PageHeading title="커뮤니티" description="시장 소식과 구매 경험을 다른 사장님들과 나눠요.">
-      <UiButton :to="{ name: 'post-create', query: listQuery }"><UiIcon name="pencil" /> 글쓰기</UiButton>
-    </PageHeading>
+  <MarketPage>
+    <MarketHeading level="h1" title="커뮤니티" note="시장 소식과 구매 경험을 다른 사장님들과 나눠요.">
+      <StickerButton :to="{ name: 'post-create', query: listQuery }"><UiIcon name="pencil" />글쓰기</StickerButton>
+    </MarketHeading>
 
-    <div class="market-filters" aria-label="시장 태그 필터">
-      <UiChip :value="null" :model-value="marketId" @update:model-value="changeList($event)">전체</UiChip>
-      <UiChip v-for="market in markets" :key="market.id" :value="market.id" :model-value="marketId" @update:model-value="changeList($event)">
+    <div class="market-filters" role="group" aria-label="시장 태그 필터">
+      <button type="button" :aria-pressed="marketId === null" @click="changeList(null)">전체</button>
+      <button v-for="market in markets" :key="market.id" type="button" :aria-pressed="marketId === market.id" @click="changeList(market.id)">
         {{ marketLabel(market.name) }}
-      </UiChip>
-      <UiSkeleton v-if="marketLoading" width="100px" height="34px" />
+      </button>
+      <UiSkeleton v-if="marketLoading" width="100px" height="40px" />
     </div>
     <UiAlert v-if="marketError" tone="warning" class="market-alert">
-      시장 태그를 불러오지 못했어요. <UiButton size="small" variant="outline" @click="marketRetry++">다시 시도</UiButton>
+      시장 태그를 불러오지 못했어요. <StickerButton size="sm" variant="ghost" @click="marketRetry++">다시 시도</StickerButton>
     </UiAlert>
 
-    <UiCard v-if="loading" role="status" aria-label="게시글 목록 조회 중" class="loading-list">
+    <PaperNote v-if="loading" role="status" aria-label="게시글 목록 조회 중" class="loading-list">
       <UiSkeleton v-for="n in 5" :key="n" height="62px" />
-    </UiCard>
-    <UiCard v-else-if="error">
+    </PaperNote>
+    <PaperNote v-else-if="error">
       <UiEmptyState title="게시글을 불러오지 못했어요" description="잠시 후 다시 시도해 주세요." icon="exclamation-circle">
-        <UiButton @click="retry++">다시 시도</UiButton>
+        <StickerButton size="sm" @click="retry++">다시 시도</StickerButton>
       </UiEmptyState>
-    </UiCard>
-    <UiCard v-else-if="!posts.length">
+    </PaperNote>
+    <PaperNote v-else-if="!posts.length">
       <UiEmptyState title="아직 게시글이 없어요" description="시장 소식이나 구매 경험을 공유해 보세요." icon="chat-square-text">
-        <UiButton v-if="marketId !== null" variant="outline" @click="changeList(null)">전체 게시글 보기</UiButton>
-        <UiButton v-else :to="{ name: 'post-create', query: listQuery }">첫 글 작성하기</UiButton>
+        <StickerButton v-if="marketId !== null" size="sm" variant="ghost" @click="changeList(null)">전체 게시글 보기</StickerButton>
+        <StickerButton v-else size="sm" :to="{ name: 'post-create', query: listQuery }">첫 글 작성하기</StickerButton>
       </UiEmptyState>
-    </UiCard>
+    </PaperNote>
     <template v-else>
       <p class="post-count" aria-live="polite">총 {{ total }}개의 게시글</p>
-      <UiCard :padded="false" class="post-list-card">
+      <PaperNote :padded="false" class="post-list-card">
         <ul class="post-list">
           <li v-for="post in posts" :key="post.id">
             <RouterLink :to="{ name: 'post-detail', params: { id: post.id }, query: listQuery }" class="post-row">
               <div class="post-row__main">
                 <div class="post-row__title">
-                  <UiBadge :tone="post.market_name ? 'soft' : 'neutral'">{{ marketLabel(post.market_name) || '시장 무관' }}</UiBadge>
+                  <Stamp :tone="post.market_name ? 'marker' : 'ink'" :dashed="!post.market_name">{{ marketLabel(post.market_name) || '시장 무관' }}</Stamp>
                   <h2>{{ post.title }}</h2>
                 </div>
                 <p class="post-row__meta">{{ post.author_nickname || '사용자' }} · <time :datetime="post.created_at">{{ dateTime(post.created_at) }}</time></p>
@@ -136,32 +136,37 @@ watch(marketRetry, async (_next, _previous, onCleanup) => {
             </RouterLink>
           </li>
         </ul>
-      </UiCard>
+      </PaperNote>
       <UiPagination :page="page" :page-count="pageCount" @update:page="changeList(marketId, $event)" />
     </template>
-  </div>
+  </MarketPage>
 </template>
 
 <style scoped>
-.market-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 24px; }
-.market-alert { margin-bottom: 16px; }
-.loading-list { display: grid; gap: 16px; }
-.post-count { color: var(--color-muted); margin: 0 0 12px; font-size: 14px; }
+.market-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 26px; }
+.market-filters button {
+  min-height: 40px; padding: 6px 16px; border: 2px dashed var(--ink-soft); border-radius: 999px;
+  background: transparent; color: var(--ink); font-family: var(--font-display); font-size: 17px; cursor: pointer;
+}
+.market-filters button[aria-pressed='true'] { border: 2px solid var(--ink); background: var(--ink); color: var(--tag); }
+.market-filters button:focus-visible { outline: 3px solid var(--leaf); outline-offset: 3px; }
+.market-alert { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
+.loading-list { display: grid; gap: 12px; }
+.post-count { margin: 0 0 14px; color: var(--ink-soft); font-family: var(--font-note); font-size: 21px; font-weight: 700; letter-spacing: -0.03em; }
 .post-list-card { overflow: hidden; }
-.post-list { list-style: none; padding: 0; margin: 0; }
-.post-list li + li { border-top: 1px solid var(--color-border); }
-.post-row { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 20px 24px; color: inherit; text-decoration: none; transition: background .15s; }
-.post-row:hover { background: var(--color-primary-soft); }
-.post-row:focus-visible { outline-offset: -3px; }
+.post-list { margin: 0; padding: 0; list-style: none; }
+.post-list li + li { border-top: 2px dotted rgb(42 31 23 / 0.28); }
+.post-row { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 18px 24px; color: inherit; text-decoration: none; transition: background 0.12s; }
+.post-row:hover { background: #fff4d6; }
+.post-row:focus-visible { outline: 3px solid var(--leaf); outline-offset: -3px; }
 .post-row__main { min-width: 0; }
-.post-row__title { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-.post-row__title h2 { margin: 0; font-size: 17px; overflow-wrap: anywhere; min-width: 0; }
-.post-row__meta { margin: 6px 0 0; font-size: 13px; color: var(--color-muted); }
-.post-row__comments { display: inline-flex; flex: none; align-items: center; gap: 6px; font-size: 14px; color: var(--color-muted); white-space: nowrap; }
-:deep(.ui-pagination) { flex-wrap: wrap; }
-@media (max-width: 520px) {
-  .post-row { gap: 10px; padding: 16px; align-items: flex-start; }
-  .post-row__title { align-items: flex-start; flex-direction: column; }
-  .post-row__comments { font-size: 12px; }
+.post-row__title { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.post-row__title h2 { margin: 0; overflow: hidden; font-family: var(--font-display); font-size: 21px; font-weight: 400; letter-spacing: -0.01em; text-overflow: ellipsis; white-space: nowrap; }
+.post-row__meta { margin: 6px 0 0; color: var(--ink-soft); font-size: 13px; }
+.post-row__comments { flex: none; color: var(--ink-soft); font-size: 14px; font-weight: 700; }
+@media (max-width: 640px) {
+  .post-row { flex-direction: column; align-items: flex-start; gap: 8px; padding: 16px 18px; }
+  .post-row__title { flex-wrap: wrap; gap: 8px; }
+  .post-row__title h2 { white-space: normal; }
 }
 </style>

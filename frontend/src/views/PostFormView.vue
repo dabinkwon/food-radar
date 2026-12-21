@@ -3,11 +3,12 @@ import { computed, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { createPost, getPost, updatePost } from '../api/community'
 import { getMarkets } from '../api/ingredients'
-import PageHeading from '../components/ui/PageHeading.vue'
+import MarketHeading from '../components/market/MarketHeading.vue'
+import MarketPage from '../components/market/MarketPage.vue'
+import PaperNote from '../components/market/PaperNote.vue'
+import StickerButton from '../components/market/StickerButton.vue'
 import UiAlert from '../components/ui/UiAlert.vue'
 import UiBreadcrumb from '../components/ui/UiBreadcrumb.vue'
-import UiButton from '../components/ui/UiButton.vue'
-import UiCard from '../components/ui/UiCard.vue'
 import UiEmptyState from '../components/ui/UiEmptyState.vue'
 import UiField from '../components/ui/UiField.vue'
 import UiSkeleton from '../components/ui/UiSkeleton.vue'
@@ -101,25 +102,25 @@ async function submit() {
 </script>
 
 <template>
-  <div>
+  <MarketPage>
     <UiBreadcrumb :items="[{ label: '커뮤니티', to: listLink }, { label: title }]" />
     <div class="form-layout">
-      <UiCard v-if="state === 'loading'" role="status" aria-label="글쓰기 화면 준비 중" class="form-loading">
+      <PaperNote v-if="state === 'loading'" role="status" aria-label="글쓰기 화면 준비 중" class="form-loading">
         <UiSkeleton width="35%" height="36px" /><UiSkeleton height="46px" /><UiSkeleton height="200px" />
-      </UiCard>
-      <UiCard v-else-if="state === 'forbidden' || state === 'notfound'">
+      </PaperNote>
+      <PaperNote v-else-if="state === 'forbidden' || state === 'notfound'">
         <UiEmptyState :title="state === 'forbidden' ? '게시글을 수정할 권한이 없어요' : '게시글을 찾을 수 없어요'" :description="state === 'forbidden' ? '작성자만 게시글을 수정할 수 있습니다.' : '삭제되었거나 존재하지 않는 게시글입니다.'" icon="exclamation-circle">
-          <UiButton :to="state === 'forbidden' ? cancelLink : listLink">{{ state === 'forbidden' ? '게시글로 돌아가기' : '목록으로 이동' }}</UiButton>
+          <StickerButton size="sm" :to="state === 'forbidden' ? cancelLink : listLink">{{ state === 'forbidden' ? '게시글로 돌아가기' : '목록으로 이동' }}</StickerButton>
         </UiEmptyState>
-      </UiCard>
-      <UiCard v-else-if="state === 'error'">
+      </PaperNote>
+      <PaperNote v-else-if="state === 'error'">
         <UiEmptyState title="글쓰기 화면을 불러오지 못했어요" description="잠시 후 다시 시도해 주세요." icon="exclamation-circle">
-          <UiButton @click="retry++">다시 시도</UiButton>
+          <StickerButton size="sm" @click="retry++">다시 시도</StickerButton>
         </UiEmptyState>
-      </UiCard>
+      </PaperNote>
 
-      <UiCard v-else class="post-form-card">
-        <PageHeading :title="title" />
+      <PaperNote v-else tape class="post-form-card">
+        <MarketHeading level="h1" :title="title" :note="editing ? '내용을 고쳐서 다시 올려요.' : '시장 소식이나 구매 경험을 나눠 주세요.'" />
         <form class="post-form" @submit.prevent="submit">
           <UiField label="제목" :error="errors.title" v-slot="{ controlAttrs }">
             <input v-model="form.title" v-bind="controlAttrs" name="title" maxlength="200" placeholder="제목을 입력하세요" required :disabled="saving">
@@ -140,31 +141,33 @@ async function submit() {
           </UiField>
           <UiAlert v-if="errorMessage" tone="danger">{{ errorMessage }}</UiAlert>
           <div class="form-actions">
-            <UiButton variant="outline" :disabled="saving" @click="router.push(cancelLink)">취소</UiButton>
-            <UiButton type="submit" :loading="saving">{{ editing ? '수정하기' : '등록하기' }}</UiButton>
+            <StickerButton variant="ghost" :disabled="saving" @click="router.push(cancelLink)">취소</StickerButton>
+            <StickerButton type="submit" :disabled="saving">{{ saving ? '저장하는 중…' : editing ? '수정하기' : '등록하기' }}</StickerButton>
           </div>
         </form>
-      </UiCard>
+      </PaperNote>
     </div>
-  </div>
+  </MarketPage>
 </template>
 
 <style scoped>
 .form-layout { max-width: 860px; margin: 24px auto 0; }
 .form-loading { display: grid; gap: 18px; }
-.post-form-card { padding: clamp(20px, 3vw, 36px); }
-.post-form-card :deep(.page-heading) { margin-bottom: 22px; }
-.post-form-card :deep(h1) { font-size: clamp(28px, 3.5vw, 36px); }
-.post-form { display: grid; gap: 22px; }
+.post-form-card { padding: clamp(22px, 3.2vw, 38px); }
+.post-form { display: grid; gap: 24px; }
 .market-field { border: 0; padding: 0; margin: 0; min-width: 0; }
-.market-field legend { padding: 0; font-size: 14px; font-weight: 700; margin-bottom: 8px; }
-.market-field legend span { color: var(--color-muted); font-weight: 400; }
-.market-options { display: flex; flex-wrap: wrap; gap: 8px; }
-.market-option { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--color-control-border); border-radius: 999px; padding: 10px 14px; font-size: 14px; font-weight: 600; cursor: pointer; }
-.market-option.is-selected { border-color: var(--color-primary); background: var(--color-primary-soft); color: var(--color-primary-hover); }
-.market-option input { margin: 0; accent-color: var(--color-primary); }
+.market-field legend { padding: 0; margin-bottom: 10px; font-family: var(--font-note); font-size: 20px; font-weight: 700; letter-spacing: -0.03em; }
+.market-field legend span { color: var(--ink-soft); font-weight: 400; }
+.market-options { display: flex; flex-wrap: wrap; gap: 10px; }
+.market-option {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 6px 16px;
+  border: 2px dashed var(--ink-soft); border-radius: 999px; font-family: var(--font-display); font-size: 17px; cursor: pointer;
+}
+.market-option:hover { background: #fff4d6; }
+.market-option.is-selected { border: 2px solid var(--ink); background: var(--ink); color: var(--tag); }
+.market-option:has(input:focus-visible) { outline: 3px solid var(--leaf); outline-offset: 3px; }
+.market-option input { position: absolute; opacity: 0; pointer-events: none; }
 .market-field:disabled .market-option { opacity: .6; cursor: not-allowed; }
 .post-form textarea { min-height: 260px; }
-.form-actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-end; }
-.form-actions :deep(.ui-button) { min-height: 46px; }
+.form-actions { display: flex; flex-wrap: wrap; gap: 14px; justify-content: flex-end; }
 </style>
