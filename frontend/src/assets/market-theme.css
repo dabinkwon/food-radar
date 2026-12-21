@@ -15,7 +15,7 @@
   --leaf: #2a8264;        /* 채소 초록 (포커스·완료) */
   --mustard: #f4b83b;     /* 형광펜·테이프 */
   --string: #8a6a43;      /* 가격표 끈 */
-  --amber: #f3a64a;       /* 주황 형광펜 (메뉴에 마우스를 올릴 때) */
+  --amber: #ee8426;       /* 주황 (메뉴에 마우스를 올릴 때 그어지는 선) */
   --caramel: #a8591f;     /* 갈색 (현재 메뉴의 물결 밑줄, 메뉴의 키보드 포커스 테두리) */
   --font-display: "Jua", "Pretendard", "Noto Sans KR", sans-serif;
   --font-note: "Gaegu", "Pretendard", "Noto Sans KR", cursive;
