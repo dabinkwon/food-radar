@@ -128,7 +128,10 @@ async function submit() {
           <div v-else class="starter">
             <p class="starter__lead">무엇을 사시나요? 자주 사는 품목을 눌러 담아 보세요.</p>
             <div v-if="quickPicks.length" class="starter__chips">
-              <button v-for="pick in quickPicks" :key="pick.id" type="button" @click="addById(pick.id)">+ {{ pick.name }}</button>
+              <button v-for="pick in quickPicks" :key="pick.id" type="button" @click="addById(pick.id)">
+                <IngredientThumb :name="pick.name" :size="34" />
+                + {{ pick.name }}
+              </button>
             </div>
             <p v-else-if="store.catalogState === 'loading'" class="starter__loading" role="status">품목을 불러오는 중이에요…</p>
           </div>
@@ -238,6 +241,7 @@ h2 small { color: var(--ink-soft); font-family: var(--font-note); font-size: 20p
 .starter__lead { margin: 0 0 14px; color: var(--ink-soft); font-family: var(--font-note); font-size: 22px; font-weight: 700; letter-spacing: -0.03em; }
 .starter__chips { display: flex; flex-wrap: wrap; gap: 10px; }
 .starter__chips button {
+  display: inline-flex; align-items: center; gap: 8px;
   min-height: 44px; padding: 6px 18px; border: 2px dashed var(--ink-soft); border-radius: 999px;
   background: transparent; color: var(--ink); font-family: var(--font-display); font-size: 18px; cursor: pointer;
   transition: background 0.12s, border-color 0.12s;

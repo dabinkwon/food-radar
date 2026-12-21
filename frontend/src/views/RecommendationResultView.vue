@@ -2,6 +2,7 @@
 import { computed, ref, watchEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import IngredientLine from '../components/recommendation/IngredientLine.vue'
+import IngredientThumb from '../components/recommendation/IngredientThumb.vue'
 import LedgerTable from '../components/market/LedgerTable.vue'
 import MarketHeading from '../components/market/MarketHeading.vue'
 import MarketPage from '../components/market/MarketPage.vue'
@@ -215,7 +216,10 @@ async function save() {
                 <p v-if="entry.rank > 1" class="mcard__gap">1위보다 +{{ won(entry.gap) }}</p>
                 <ul class="mcard__lines">
                   <li v-for="(line, i) in entry.lines" :key="line.ingredientId">
-                    <span>{{ line.ingredient.name }} {{ line.kg }}kg <small>kg당 {{ won(line.kgPrice) }}</small></span>
+                    <span class="mcard__item">
+                      <IngredientThumb :name="line.ingredient.name" :image="line.ingredient.image" :tone="line.ingredient.tone" :size="38" />
+                      <span>{{ line.ingredient.name }} {{ line.kg }}kg <small>kg당 {{ won(line.kgPrice) }}</small></span>
+                    </span>
                     <strong>
                       <span v-if="line.kgPrice === result.cheapestLine[i]" class="lowest">최저</span>{{ won(line.subtotal) }}
                     </strong>
@@ -319,7 +323,8 @@ td.is-best .grand { color: var(--marker); }
 .mcard__total { margin: 10px 0 0; color: var(--marker); font-family: var(--font-display); font-size: 40px; line-height: 1.1; letter-spacing: -0.02em; }
 .mcard__gap { margin: 2px 0 0; color: var(--ink-soft); font-size: 14px; }
 .mcard__lines { margin: 14px 0 0; padding: 0; list-style: none; }
-.mcard__lines li { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding-block: 8px; border-top: 2px dotted rgb(42 31 23 / 0.28); font-size: 15px; }
+.mcard__lines li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding-block: 8px; border-top: 2px dotted rgb(42 31 23 / 0.28); font-size: 15px; }
+.mcard__item { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .mcard__lines small { display: block; color: var(--ink-soft); font-size: 12px; }
 .mcard__sum { display: grid; gap: 6px; margin: 8px 0 0; padding-top: 10px; border-top: 2px solid var(--ink); font-size: 14px; }
 .mcard__sum div { display: flex; justify-content: space-between; }

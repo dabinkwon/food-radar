@@ -8,6 +8,7 @@ import PaperNote from '../components/market/PaperNote.vue'
 import ReceiptSlip from '../components/market/ReceiptSlip.vue'
 import Stamp from '../components/market/Stamp.vue'
 import StickerButton from '../components/market/StickerButton.vue'
+import IngredientThumb from '../components/recommendation/IngredientThumb.vue'
 import UiAlert from '../components/ui/UiAlert.vue'
 import UiIcon from '../components/ui/UiIcon.vue'
 import UiEmptyState from '../components/ui/UiEmptyState.vue'
@@ -175,8 +176,13 @@ watch([() => auth.isAuthenticated, () => auth.account?.id, month, retry], async 
               <tr v-for="plan in rows" :key="plan.id" class="row" @click="open(plan)">
                 <td class="date">{{ monthDay(plan.createdAt) }}</td>
                 <td>
-                  <RouterLink :to="{ name: 'purchase-plan-detail', params: { id: plan.id } }" class="market" @click.stop>{{ plan.marketName }}</RouterLink>
-                  <span class="items">{{ itemsLabel(plan) }}</span>
+                  <div class="plan-items">
+                    <IngredientThumb v-if="plan.itemNames.length" :name="plan.itemNames[0]" :size="42" />
+                    <div>
+                      <RouterLink :to="{ name: 'purchase-plan-detail', params: { id: plan.id } }" class="market" @click.stop>{{ plan.marketName }}</RouterLink>
+                      <span class="items">{{ itemsLabel(plan) }}</span>
+                    </div>
+                  </div>
                 </td>
                 <td><Stamp :tone="plan.status === 'completed' ? 'leaf' : 'ink'" :dashed="plan.status !== 'completed'">{{ plan.status === 'completed' ? '완료' : '저장' }}</Stamp></td>
                 <td class="num">{{ won(plan.estimatedTotal) }}</td>
@@ -193,10 +199,15 @@ watch([() => auth.isAuthenticated, () => auth.account?.id, month, retry], async 
             <li v-for="plan in rows" :key="plan.id">
               <PaperNote class="pcard">
                 <div class="pcard__head">
-                  <RouterLink :to="{ name: 'purchase-plan-detail', params: { id: plan.id } }" class="market">{{ plan.marketName }}</RouterLink>
+                  <div class="plan-items">
+                    <IngredientThumb v-if="plan.itemNames.length" :name="plan.itemNames[0]" :size="42" />
+                    <div>
+                      <RouterLink :to="{ name: 'purchase-plan-detail', params: { id: plan.id } }" class="market">{{ plan.marketName }}</RouterLink>
+                      <p class="items">{{ itemsLabel(plan) }} · {{ monthDay(plan.createdAt) }} 저장</p>
+                    </div>
+                  </div>
                   <Stamp :tone="plan.status === 'completed' ? 'leaf' : 'ink'" :dashed="plan.status !== 'completed'">{{ plan.status === 'completed' ? '완료' : '저장' }}</Stamp>
                 </div>
-                <p class="items">{{ itemsLabel(plan) }} · {{ monthDay(plan.createdAt) }} 저장</p>
                 <dl class="pcard__money">
                   <div><dt>예상 총비용</dt><dd>{{ won(plan.estimatedTotal) }}</dd></div>
                   <div><dt>실제 지출</dt><dd>{{ plan.actualTotal != null ? won(plan.actualTotal) : '아직 기록 전' }}</dd></div>
@@ -234,6 +245,7 @@ watch([() => auth.isAuthenticated, () => auth.account?.id, month, retry], async 
 
 .row { cursor: pointer; }
 .date { color: var(--ink-soft); }
+.plan-items { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .market { display: block; color: var(--ink); font-family: var(--font-display); font-size: 19px; text-decoration: none; }
 .market:hover { text-decoration: underline; }
 .items { display: block; color: var(--ink-soft); font-size: 13px; }

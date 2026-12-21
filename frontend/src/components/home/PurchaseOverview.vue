@@ -6,6 +6,7 @@ import MarketHeading from '../market/MarketHeading.vue'
 import ReceiptSlip from '../market/ReceiptSlip.vue'
 import StickerButton from '../market/StickerButton.vue'
 import PlanStatusBadge from '../purchase/PlanStatusBadge.vue'
+import IngredientThumb from '../recommendation/IngredientThumb.vue'
 import UiAlert from '../ui/UiAlert.vue'
 import UiButton from '../ui/UiButton.vue'
 import UiCard from '../ui/UiCard.vue'
@@ -116,7 +117,14 @@ watch([() => auth.token, () => auth.account?.id, retry], async ([token, accountI
         <UiCard v-else-if="profile">
           <ul class="recent-list">
             <li v-for="plan in plans" :key="plan.id">
-              <div><strong>{{ plan.market_name }}</strong><small>{{ dotted(plan.created_at.slice(0, 10)) }} 저장</small></div>
+              <div class="recent-list__plan">
+                <IngredientThumb v-if="plan.item_names?.length" :name="plan.item_names[0]" :size="44" />
+                <div>
+                  <strong>{{ plan.market_name }}</strong>
+                  <small>{{ dotted(plan.created_at.slice(0, 10)) }} 저장</small>
+                  <small v-if="plan.item_names?.length">{{ plan.item_names[0] }}<template v-if="plan.item_names.length > 1"> 외 {{ plan.item_names.length - 1 }}품목</template></small>
+                </div>
+              </div>
               <div class="recent-list__cost">
                 <PlanStatusBadge :status="plan.status" />
                 <strong>{{ won(plan.actual_total_krw ?? plan.estimated_total_krw) }}</strong>
@@ -153,6 +161,7 @@ watch([() => auth.token, () => auth.account?.id, retry], async ([token, accountI
 .recent-list li { display: flex; gap: 16px; align-items: center; justify-content: space-between; padding-block: 16px; border-bottom: 1px solid var(--color-border); }
 .recent-list li:first-child { padding-top: 0; }
 .recent-list li:last-child { padding-bottom: 0; border-bottom: 0; }
+.recent-list__plan { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .recent-list__cost { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: end; text-align: right; }
 .recent-plans small { display: block; color: var(--color-muted); font-size: 12px; }
 .retry-link { padding: 0; background: none; border: 0; color: inherit; text-decoration: underline; font: inherit; font-weight: 700; cursor: pointer; }

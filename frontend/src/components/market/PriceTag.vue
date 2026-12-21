@@ -1,5 +1,6 @@
 <script setup>
 import { RouterLink } from 'vue-router'
+import IngredientThumb from '../recommendation/IngredientThumb.vue'
 import UiPriceChange from '../ui/UiPriceChange.vue'
 import UiSkeleton from '../ui/UiSkeleton.vue'
 
@@ -31,8 +32,13 @@ defineProps({
         <UiSkeleton width="50%" height="28px" /><UiSkeleton height="44px" /><UiSkeleton width="70%" />
       </template>
       <template v-else>
-        <component :is="headingLevel" class="price-tag__name">{{ name }}</component>
-        <p v-if="variant" class="price-tag__variant">{{ variant }}</p>
+        <div class="price-tag__head">
+          <div class="price-tag__heading">
+            <component :is="headingLevel" class="price-tag__name">{{ name }}</component>
+            <p v-if="variant" class="price-tag__variant">{{ variant }}</p>
+          </div>
+          <IngredientThumb v-if="name" :name="name" :size="76" />
+        </div>
         <p v-if="price" class="price-tag__price"><span class="price-tag__won">{{ price }}</span><small>{{ unit }}</small></p>
         <p v-else class="price-tag__empty">{{ emptyText }}</p>
         <p v-if="showChange && price" class="price-tag__change">
@@ -116,6 +122,8 @@ defineProps({
   background: var(--paper);
   box-shadow: inset 0 2px 3px rgb(42 31 23 / 0.45);
 }
+.price-tag__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.price-tag__heading { min-width: 0; }
 .price-tag__name { margin: 0; font-family: var(--font-display); font-size: 32px; font-weight: 400; line-height: 1.15; overflow-wrap: anywhere; }
 .price-tag__variant { margin: 0; color: var(--ink-soft); font-size: 13px; }
 .price-tag__price { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px; margin: 12px 0 0; color: var(--marker); font-family: var(--font-display); }
