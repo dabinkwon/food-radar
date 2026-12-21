@@ -137,22 +137,16 @@ const navigation = [
   white-space: nowrap;
   transition: color 0.15s;
 }
-.app-nav > a:hover { color: var(--color-primary); }
-.app-nav > a::after {
-  content: "";
-  position: absolute;
-  inset: auto 0 0;
-  height: 2px;
-  background: var(--color-primary);
-  transform: scaleX(0);
-  transition: transform 0.25s var(--ease-out);
+/* 메뉴 표시는 글씨 색을 바꾸지 않고 모양으로 한다. 올리면 주황 형광펜, 현재 페이지는 갈색 물결 밑줄. */
+.app-nav > a { padding-inline: 4px; border-radius: 3px; }
+.app-nav > a:hover { background: linear-gradient(transparent 58%, rgb(243 166 74 / 0.8) 58% 90%, transparent 90%); }
+.app-nav > a.router-link-exact-active,
+.app-nav > a.is-section,
+.app-nav > a.router-link-active:not([href="/"]) {
+  font-weight: 800;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 10' preserveAspectRatio='none'%3E%3Cpath d='M2 6 C16 1 30 9 46 5 S78 1 92 6 S112 8 118 4' fill='none' stroke='%23a8591f' stroke-width='3.2' stroke-linecap='round'/%3E%3C/svg%3E") left bottom / 100% 8px no-repeat;
 }
-.app-nav .router-link-exact-active,
-.app-nav .is-section,
-.app-nav .router-link-active:not([href="/"]) { color: var(--color-primary); }
-.app-nav .router-link-exact-active::after,
-.app-nav .is-section::after,
-.app-nav .router-link-active:not([href="/"])::after { transform: scaleX(1); }
+.app-nav > a:focus-visible { outline: 3px solid var(--caramel, var(--color-primary)); outline-offset: 2px; }
 .app-nav [aria-disabled="true"] { color: var(--color-muted); opacity: 0.7; }
 
 .account {
@@ -198,7 +192,11 @@ const navigation = [
 
   .app-nav { flex-direction: column; align-items: stretch; margin: 0; gap: 0; }
   .app-nav > * { padding-block: 14px; border-bottom: 1px solid var(--color-border); }
-  .app-nav > a::after { display: none; }
+  /* 펼친 메뉴는 줄 전체가 눌리는 모양이라 형광펜·물결 대신 갈색 글씨로 현재 위치를 보여 준다 */
+  .app-nav > a, .app-nav > a:hover { padding-inline: 0; border-radius: 0; background: none; }
+  .app-nav > a.router-link-exact-active,
+  .app-nav > a.is-section,
+  .app-nav > a.router-link-active:not([href="/"]) { background: none; color: var(--caramel, var(--color-primary)); }
   .account { margin-top: 16px; padding: 0; border: 0; justify-content: space-between; }
 }
 </style>
