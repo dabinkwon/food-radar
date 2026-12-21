@@ -2,12 +2,13 @@
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { createComment, deleteComment, deletePost, getPost } from '../api/community'
+import MarketPage from '../components/market/MarketPage.vue'
+import PaperNote from '../components/market/PaperNote.vue'
+import Stamp from '../components/market/Stamp.vue'
+import StickerButton from '../components/market/StickerButton.vue'
 import UiAlert from '../components/ui/UiAlert.vue'
 import UiAvatar from '../components/ui/UiAvatar.vue'
-import UiBadge from '../components/ui/UiBadge.vue'
 import UiBreadcrumb from '../components/ui/UiBreadcrumb.vue'
-import UiButton from '../components/ui/UiButton.vue'
-import UiCard from '../components/ui/UiCard.vue'
 import UiEmptyState from '../components/ui/UiEmptyState.vue'
 import UiField from '../components/ui/UiField.vue'
 import UiSkeleton from '../components/ui/UiSkeleton.vue'
@@ -145,29 +146,29 @@ async function removePost() {
 </script>
 
 <template>
-  <div>
+  <MarketPage>
     <UiBreadcrumb :items="[{ label: '커뮤니티', to: listLink }, { label: '게시글' }]" />
 
     <div class="detail-layout">
-      <UiCard v-if="state === 'loading'" class="detail-loading" role="status" aria-label="게시글 조회 중">
+      <PaperNote v-if="state === 'loading'" class="detail-loading" role="status" aria-label="게시글 조회 중">
         <UiSkeleton width="15%" />
         <UiSkeleton width="65%" height="36px" />
         <UiSkeleton height="100px" />
-      </UiCard>
-      <UiCard v-else-if="state === 'notfound'">
+      </PaperNote>
+      <PaperNote v-else-if="state === 'notfound'">
         <UiEmptyState title="게시글을 찾을 수 없어요" description="삭제되었거나 존재하지 않는 게시글입니다." icon="search">
-          <UiButton :to="listLink">목록으로 이동</UiButton>
+          <StickerButton size="sm" :to="listLink">목록으로 이동</StickerButton>
         </UiEmptyState>
-      </UiCard>
-      <UiCard v-else-if="state === 'error'">
+      </PaperNote>
+      <PaperNote v-else-if="state === 'error'">
         <UiEmptyState title="게시글을 불러오지 못했어요" description="잠시 후 다시 시도해 주세요." icon="exclamation-circle">
-          <UiButton @click="retry++">다시 시도</UiButton>
+          <StickerButton size="sm" @click="retry++">다시 시도</StickerButton>
         </UiEmptyState>
-      </UiCard>
+      </PaperNote>
 
       <template v-else-if="article">
-        <UiCard as="article" class="post-detail">
-          <UiBadge :tone="article.market ? 'soft' : 'neutral'">{{ marketLabel(article.market?.name) || '시장 무관' }}</UiBadge>
+        <PaperNote as="article" tape class="post-detail">
+          <Stamp :tone="article.market ? 'marker' : 'ink'" :dashed="!article.market">{{ marketLabel(article.market?.name) || '시장 무관' }}</Stamp>
           <h1>{{ article.title }}</h1>
           <div class="post-meta">
             <p class="post-meta__author">
@@ -175,16 +176,16 @@ async function removePost() {
               <time :datetime="article.created_at">{{ dateTime(article.created_at) }}</time>
             </p>
             <div v-if="isOwner(article.author.id)" class="post-actions">
-              <UiButton variant="outline" size="small" :disabled="busy" @click="router.push(editLink)">수정</UiButton>
-              <UiButton variant="danger" size="small" :loading="mutation === 'post'" :disabled="busy" @click="removePost">삭제</UiButton>
+              <StickerButton variant="ghost" size="sm" :disabled="busy" @click="router.push(editLink)">수정</StickerButton>
+              <StickerButton variant="danger" size="sm" :disabled="busy" @click="removePost">{{ mutation === 'post' ? '삭제하는 중…' : '삭제' }}</StickerButton>
             </div>
           </div>
           <p class="post-content">{{ article.content }}</p>
-        </UiCard>
+        </PaperNote>
 
         <UiAlert v-if="actionError" tone="danger">{{ actionError }}</UiAlert>
 
-        <UiCard as="section" aria-labelledby="comments-title" class="comment-card">
+        <PaperNote as="section" aria-labelledby="comments-title" class="comment-card">
           <h2 id="comments-title">댓글 {{ article.comments.length }}</h2>
           <p v-if="!article.comments.length" class="no-comments">아직 댓글이 없어요. 첫 댓글을 남겨 보세요.</p>
           <ul v-else class="comment-list">
@@ -196,7 +197,9 @@ async function removePost() {
                     <strong>{{ comment.author_nickname || '사용자' }}</strong>
                     <time :datetime="comment.created_at">{{ dateTime(comment.created_at) }}</time>
                   </div>
-                  <UiButton v-if="isOwner(comment.author_id)" variant="ghost" size="small" :loading="mutation === `comment-${comment.id}`" :disabled="busy" @click="removeComment(comment)">삭제</UiButton>
+                  <StickerButton v-if="isOwner(comment.author_id)" variant="danger" size="sm" :disabled="busy" @click="removeComment(comment)">
+                    {{ mutation === `comment-${comment.id}` ? '삭제하는 중…' : '삭제' }}
+                  </StickerButton>
                 </div>
                 <p class="comment__content">{{ comment.content }}</p>
               </div>
@@ -209,41 +212,42 @@ async function removePost() {
               <textarea v-model="commentContent" v-bind="controlAttrs" name="comment" rows="3" placeholder="댓글을 입력하세요" required :disabled="busy" />
             </UiField>
             <div class="comment-form__actions">
-              <UiButton type="submit" :loading="mutation === 'comment'" :disabled="busy">등록</UiButton>
+              <StickerButton type="submit" :disabled="busy">{{ mutation === 'comment' ? '등록하는 중…' : '등록' }}</StickerButton>
             </div>
           </form>
           <div v-else class="comment-guest">
             <p>댓글을 작성하려면 로그인해 주세요.</p>
-            <UiButton :to="loginLink" variant="outline">로그인</UiButton>
+            <StickerButton :to="loginLink" variant="ghost" size="sm">로그인</StickerButton>
           </div>
-        </UiCard>
-        <div class="detail-footer"><UiButton :to="listLink" variant="outline">목록으로</UiButton></div>
+        </PaperNote>
+        <div class="detail-footer"><StickerButton :to="listLink" variant="ghost">목록으로</StickerButton></div>
       </template>
     </div>
-  </div>
+  </MarketPage>
 </template>
 
 <style scoped>
-.detail-layout { max-width: 860px; margin: 24px auto 0; display: grid; gap: 20px; }
+.detail-layout { max-width: 860px; margin: 24px auto 0; display: grid; gap: 28px; }
 .detail-loading { display: grid; gap: 18px; }
-.post-detail, .comment-card { padding: clamp(20px, 3vw, 36px); }
-.post-detail h1 { font-size: clamp(26px, 3.6vw, 36px); margin: 12px 0 16px; line-height: 1.3; overflow-wrap: anywhere; }
-.post-meta { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding-bottom: 20px; border-bottom: 1px solid var(--color-border); }
+.post-detail, .comment-card { padding: clamp(22px, 3.2vw, 38px); }
+.post-detail h1 { margin: 14px 0 16px; font-family: var(--font-display); font-size: clamp(28px, 4vw, 40px); font-weight: 400; line-height: 1.25; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.post-meta { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding-bottom: 20px; border-bottom: 2px dotted rgb(42 31 23 / 0.28); }
 .post-meta__author { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin: 0; font-size: 14px; }
-.post-meta time, .comment__meta time { color: var(--color-muted); font-size: 13px; }
-.post-actions { display: flex; gap: 8px; }
-.post-content { margin: 22px 0 0; white-space: pre-wrap; line-height: 1.85; overflow-wrap: anywhere; }
-.comment-card h2 { margin: 0 0 12px; font-size: 21px; }
-.no-comments { color: var(--color-muted); font-size: 14px; padding-block: 12px; }
+.post-meta time, .comment__meta time { color: var(--ink-soft); font-size: 13px; }
+.post-actions { display: flex; gap: 10px; }
+.post-content { margin: 24px 0 0; white-space: pre-wrap; line-height: 1.85; overflow-wrap: anywhere; }
+.comment-card h2 { margin: 0 0 12px; font-family: var(--font-display); font-size: 26px; font-weight: 400; }
+.no-comments { color: var(--ink-soft); font-size: 15px; padding-block: 12px; }
 .comment-list { list-style: none; margin: 0; padding: 0; }
-.comment { display: flex; align-items: flex-start; gap: 12px; padding-block: 16px; border-bottom: 1px solid var(--color-border); }
+.comment { display: flex; align-items: flex-start; gap: 12px; padding-block: 16px; border-top: 2px dotted rgb(42 31 23 / 0.28); }
 .comment__body { min-width: 0; flex: 1; }
 .comment__meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .comment__author { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; }
 .comment__content { white-space: pre-wrap; overflow-wrap: anywhere; margin: 6px 0 0; }
-.comment-form { display: grid; gap: 10px; margin-top: 20px; }
+.comment-form { display: grid; gap: 12px; margin-top: 22px; padding-top: 20px; border-top: 2px solid var(--ink); }
 .comment-form__actions { display: flex; justify-content: flex-end; }
-.comment-guest { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; background: var(--color-neutral-soft); padding: 14px 16px; border-radius: 12px; margin-top: 20px; }
-.comment-guest p { color: var(--color-muted); font-size: 14px; margin: 0; }
+.comment-guest { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 22px; padding: 14px 18px; border: 2px dashed var(--ink-soft); border-radius: 8px; }
+.comment-guest p { color: var(--ink-soft); font-size: 14px; margin: 0; }
 .detail-footer { display: flex; justify-content: flex-end; }
+@media (max-width: 520px) { .post-actions { width: 100%; } }
 </style>

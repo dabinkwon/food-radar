@@ -21,7 +21,7 @@
 |---|---|
 | `MarketPage` | 화면 바깥 틀. 종이 배경을 켠다. |
 | `MarketHeading` | 형광펜 제목 + 손글씨 설명 + 오른쪽 버튼 자리. `level`은 화면 제목 `h1`, 구역 제목 `h2`. |
-| `StickerButton` | 굵은 테두리·그림자 버튼. `to`가 있으면 링크, 없으면 button. `variant`는 primary(빨강)·ghost(종이색). |
+| `StickerButton` | 굵은 테두리·그림자 버튼. `to`가 있으면 링크, 없으면 button. `variant`는 primary(빨강)·ghost(종이색)·danger(삭제 같은 되돌리기 어려운 동작). |
 | `PriceTag` / `TagRope` | 가격표 한 장 / 가격표를 걸어 두는 줄. `hang`이 false면 바닥에 놓인 가격표. |
 | `PaperNote` | 점선 종이 쪽지. 검색·조건 입력, 안내와 오류 메시지를 담는다. |
 | `ReceiptSlip` | 아랫면이 톱니인 영수증 쪽지. 숫자 하나를 크게 보여 주는 요약 카드. |

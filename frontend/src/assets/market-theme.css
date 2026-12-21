@@ -65,3 +65,6 @@ body.is-market .app-header {
 .market-page .ui-pagination button:disabled { opacity: 0.4; }
 .market-page .ui-breadcrumb a { color: var(--marker-ink); }
 .market-page .ui-breadcrumb span { color: var(--ink-soft); }
+
+/* 아바타(댓글 작성자 등)도 종이 라벨 모양으로. 헤더는 market-page 밖이라 영향이 없다. */
+.market-page .ui-avatar { border: 2px solid var(--ink); background: var(--paper-deep); color: var(--ink); font-family: var(--font-display); font-weight: 400; }

@@ -42,3 +42,15 @@ export function topic(word) {
   const code = word.charCodeAt(word.length - 1) - 0xac00
   return word + (code >= 0 && code <= 11171 && code % 28 !== 0 ? '은' : '는')
 }
+
+// 받침에 따라 '로' / '으로'를 붙인다. 예: withRo('경동') → '경동으로', withRo('쌀') → '쌀로'
+// ㄹ 받침은 '로'를 쓴다. 영문자는 읽는 소리 기준이라 M(엠)·N(엔)만 '으로', 나머지(B 비, I 아이 등)는 '로'다.
+export function withRo(word) {
+  const last = word.at(-1)
+  const code = last.charCodeAt(0) - 0xac00
+  if (code >= 0 && code <= 11171) {
+    const finalConsonant = code % 28
+    return word + (finalConsonant === 0 || finalConsonant === 8 ? '로' : '으로')
+  }
+  return word + (/[mn]/i.test(last) ? '으로' : '로')
+}
