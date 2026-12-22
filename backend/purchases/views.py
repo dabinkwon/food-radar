@@ -26,13 +26,14 @@ class PurchasePlanViewSet(
     mixins.ListModelMixin,
     mixins.RetrieveModelMixin,
     mixins.UpdateModelMixin,
+    mixins.DestroyModelMixin,
     viewsets.GenericViewSet,
 ):
     permission_classes = [IsAuthenticated]
     pagination_class = None
     lookup_value_regex = r'\d+'
-    # 삭제·취소는 이번 범위에서 제외하고, 수정은 완료 처리(PATCH)만 허용한다.
-    http_method_names = ['get', 'post', 'patch', 'head', 'options']
+    # 수정은 완료 처리(PATCH)만 허용한다. 삭제는 본인의 계획이면 완료 여부와 상관없이 허용한다.
+    http_method_names = ['get', 'post', 'patch', 'delete', 'head', 'options']
 
     def get_queryset(self):
         # 본인 계획만 보이므로 남의 계획은 404가 된다.
@@ -73,6 +74,11 @@ class PurchasePlanViewSet(
             'purchased_at': plan.purchased_at.isoformat(),
             'actual_total_krw': plan.actual_total_krw,
         })
+
+    def destroy(self, request, *args, **kwargs):
+        # 완료한 계획도 지울 수 있다. 지우면 그 지출은 월별 집계에서도 빠진다.
+        self.get_object().delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
     @action(detail=False, methods=['get'])
     def summary(self, request):

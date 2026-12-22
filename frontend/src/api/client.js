@@ -32,3 +32,11 @@ export async function post(path, body, { signal, token, timeout } = {}) {
   })
   return response.data
 }
+
+export async function del(path, { signal, token } = {}) {
+  const response = await api.delete(path, {
+    signal,
+    headers: token ? tokenHeaders(token) : undefined,
+  })
+  return response.data
+}

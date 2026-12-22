@@ -3,6 +3,7 @@ import { defineStore } from 'pinia'
 import {
   analyzeReceipt,
   completePurchasePlan,
+  deletePurchasePlan,
   createPurchasePlan,
   getPurchasePlan,
   getPurchasePlans,
@@ -112,6 +113,13 @@ export const usePurchaseStore = defineStore('purchases', () => {
     status.value = 'idle'
   }
 
+  // 완료한 계획도 지울 수 있다. 지우면 그 지출은 월별 집계에서도 빠진다.
+  async function remove(id) {
+    await guard((token) => deletePurchasePlan(token, id))
+    plans.value = plans.value.filter((plan) => plan.id !== id)
+    status.value = 'idle'
+  }
+
   // 영수증 사진을 읽어 구매일·총액 후보를 돌려준다. 서버에는 저장되지 않는다.
   async function readReceipt(id, file) {
     const data = await guard((token) => analyzeReceipt(token, id, file))
@@ -123,5 +131,5 @@ export const usePurchaseStore = defineStore('purchases', () => {
     }
   }
 
-  return { plans, status, sorted, loadPlans, loadPlan, loadSummary, create, complete, readReceipt, reset }
+  return { plans, status, sorted, loadPlans, loadPlan, loadSummary, create, complete, remove, readReceipt, reset }
 })
