@@ -18,17 +18,14 @@ defineEmits(['logout'])
 
 const auth = useAuthStore()
 const toast = useToastStore()
-const form = reactive({ nickname: '', store_name: '' })
+const form = reactive({ nickname: '' })
 const errors = ref({ fields: {}, message: '' })
 const saving = ref(false)
 const busy = computed(() => saving.value || props.loggingOut)
-const changed = computed(() => Boolean(auth.account) && (
-  form.nickname !== auth.account.nickname || form.store_name !== auth.account.store_name
-))
+const changed = computed(() => Boolean(auth.account) && form.nickname !== auth.account.nickname)
 
 watch(() => auth.account, (account) => {
   form.nickname = account?.nickname ?? ''
-  form.store_name = account?.store_name ?? ''
 }, { immediate: true })
 
 async function saveProfile() {
@@ -37,7 +34,7 @@ async function saveProfile() {
   saving.value = true
   const token = auth.token
   try {
-    await auth.updateProfile({ ...form })
+    await auth.updateProfile({ nickname: form.nickname })
     if (auth.token === token) toast.success('프로필을 저장했습니다.')
   } catch (error) {
     if (auth.token === token) {
@@ -68,9 +65,6 @@ async function saveProfile() {
           </UiField>
           <UiField label="닉네임" :error="errors.fields.nickname" v-slot="{ controlAttrs }">
             <input v-model.trim="form.nickname" v-bind="controlAttrs" name="nickname" autocomplete="nickname" maxlength="30" required :disabled="busy">
-          </UiField>
-          <UiField label="식당명" optional :error="errors.fields.store_name" v-slot="{ controlAttrs }">
-            <input v-model.trim="form.store_name" v-bind="controlAttrs" name="store_name" autocomplete="organization" maxlength="100" :disabled="busy">
           </UiField>
           <UiAlert v-if="errors.message" tone="danger">{{ errors.message }}</UiAlert>
           <div class="profile-actions">
