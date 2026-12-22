@@ -23,6 +23,7 @@ import { useRecommendationStore } from '../stores/recommendation'
 import { useToastStore } from '../stores/toast'
 import { apiErrorMessage } from '../utils/errors'
 import { dotted, kgPrice, marketLabel } from '../utils/format'
+import { ingredientCutout } from '../utils/ingredientPhotos'
 
 const route = useRoute()
 const router = useRouter()
@@ -71,6 +72,7 @@ const trendRates = computed(() => trend.value ? [
   { label: '전월 대비', value: trend.value.change_1m_pct },
 ] : [])
 const lowestPrice = computed(() => sortedPrices.value.find(row => row.price_per_kg != null)?.price_per_kg ?? null)
+const cutout = computed(() => (ingredient.value ? ingredientCutout(ingredient.value.name) : undefined))
 const selectedMarket = computed(() => markets.value.find(market => market.id === marketId.value))
 const hasHistoryPrices = computed(() => history.value.some(row => row.price_per_kg != null))
 
@@ -198,16 +200,19 @@ function showHistory(id) {
 </script>
 
 <template>
-  <MarketPage>
+  <MarketPage calm>
     <UiBreadcrumb :items="breadcrumbs" />
-    <div class="ingredient-heading">
-      <IngredientThumb v-if="ingredient" :name="ingredient.name" :size="84" />
-      <MarketHeading level="h1" :title="ingredient?.name || '식자재 상세'" note="품종과 등급별 시장 시세 · kg당 소매 가격">
+    <section class="banner" aria-labelledby="detail-title">
+      <div class="banner__copy">
+        <h1 id="detail-title">{{ ingredient?.name || '식자재 상세' }}</h1>
+        <p class="lead">품종과 등급별 시장 시세 · kg당 소매 가격</p>
         <StickerButton v-if="ingredient?.variants.length" :disabled="starting" @click="startRecommendation">
-          {{ starting ? '담는 중…' : '이 품목으로 구매 추천' }} <span aria-hidden="true">→</span>
+          {{ starting ? '담는 중…' : '이 품목으로 구매 추천' }}
         </StickerButton>
-      </MarketHeading>
-    </div>
+      </div>
+      <img v-if="cutout" class="banner__img" :src="cutout" alt="" width="256" height="256">
+      <IngredientThumb v-else-if="ingredient" class="banner__thumb" :name="ingredient.name" :size="120" />
+    </section>
 
     <PaperNote v-if="overviewLoading" role="status" aria-label="식자재 조회 중" class="loading-block">
       <UiSkeleton height="46px" />
@@ -316,38 +321,53 @@ function showHistory(id) {
 </template>
 
 <style scoped>
-.ingredient-heading { display: flex; gap: 18px; align-items: flex-start; }
-.ingredient-heading :deep(.market-heading) { flex: 1; min-width: 0; }
+.banner {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 24px;
+  margin: 0 0 clamp(24px, 3vw, 36px);
+  padding: clamp(26px, 3.6vw, 44px) clamp(24px, 4vw, 56px);
+  border-radius: 28px;
+  background: var(--calm-tint);
+}
+h1 { margin: 0; font-size: clamp(32px, 4.4vw, 52px); font-weight: 800; line-height: 1.15; letter-spacing: -0.04em; }
+.lead { margin: 12px 0 24px; color: var(--ink-soft); font-size: clamp(15px, 1.4vw, 17px); }
+.banner__img { width: clamp(130px, 18vw, 220px); height: auto; filter: drop-shadow(0 14px 12px rgb(34 30 26 / 0.22)); }
+.banner__thumb { margin-right: 12px; }
 .criteria { display: grid; grid-template-columns: minmax(180px, 1fr) minmax(190px, 1fr) auto; gap: 16px; align-items: start; }
 .criteria > :deep(.sticker-btn) { margin-top: 31px; }
-.detail-section { margin-top: 44px; scroll-margin-top: calc(var(--header-height) + 16px); }
+.detail-section { margin-top: 40px; scroll-margin-top: calc(var(--header-height) + 16px); }
 .loading-block { display: grid; gap: 12px; }
 .market-name { display: flex; align-items: center; gap: 10px; }
-/* 간판 글꼴의 쉼표는 작은 크기에서 점으로 보여서, 표의 가격은 본문 글꼴로 쓴다 */
 .current-price { font-size: 18px; font-weight: 800; }
-.best-row > * { background: #fff4d6; }
-.best-row .current-price { color: var(--marker); }
+.best-row > * { background: #fff; }
+.best-row .current-price { color: var(--calm-button); }
 .muted { color: var(--ink-soft); }
-.trend-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 36px; margin-top: 22px; padding: 14px 24px; }
+.trend-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 36px; margin-top: 22px; padding: 16px 26px; }
 .trend-strip__avg { display: flex; align-items: baseline; gap: 12px; margin: 0; }
-.trend-strip__avg span { color: var(--ink-soft); font-family: var(--font-note); font-size: 21px; font-weight: 700; letter-spacing: -0.03em; }
-.trend-strip__avg strong { color: var(--marker); font-family: var(--font-display); font-size: 28px; font-weight: 400; letter-spacing: -0.02em; }
+.trend-strip__avg span { color: var(--ink-soft); font-size: 15px; }
+.trend-strip__avg strong { color: var(--calm-ink); font-size: 26px; font-weight: 800; letter-spacing: -0.03em; }
 .trend-strip__rates { display: flex; flex-wrap: wrap; gap: 8px 28px; margin: 0; padding: 0; list-style: none; }
 .trend-strip__rates li { display: flex; align-items: baseline; gap: 8px; font-size: 15px; }
-.trend-strip__rates li > span:first-child { color: var(--ink-soft); font-family: var(--font-note); font-size: 20px; font-weight: 700; letter-spacing: -0.03em; }
+.trend-strip__rates li > span:first-child { color: var(--ink-soft); font-size: 14px; }
 .no-rate { color: var(--ink-soft); font-size: 14px; }
 .trend-note { margin: 16px 0 0; color: var(--ink-soft); font-size: 14px; }
 .history-filters { max-width: 320px; }
-.history-caption { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; margin: 24px 0 12px; font-family: var(--font-display); font-size: 22px; }
-.history-caption .muted { font-family: var(--font-note); font-size: 20px; font-weight: 700; }
+.history-caption { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; margin: 24px 0 12px; font-size: 18px; font-weight: 700; }
+.history-caption .muted { font-size: 14px; font-weight: 400; }
 .history-data { margin-top: 20px; }
-.history-data summary { cursor: pointer; color: var(--marker-ink); font-family: var(--font-note); font-size: 21px; font-weight: 700; }
+.history-data summary { cursor: pointer; color: var(--calm-button); font-size: 15px; font-weight: 700; }
 .history-data[open] summary { margin-bottom: 12px; }
 .status-text { margin-top: 18px; }
 .retry-link { border: 0; background: transparent; color: inherit; text-decoration: underline; cursor: pointer; font: inherit; font-weight: 700; }
 @media (max-width: 730px) {
   .criteria { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .criteria > :deep(.sticker-btn) { margin-top: 0; }
+}
+@media (max-width: 560px) {
+  .banner { grid-template-columns: minmax(0, 1fr); }
+  .banner__img, .banner__thumb { display: none; }
 }
 @media (max-width: 430px) {
   .criteria { grid-template-columns: 1fr; }

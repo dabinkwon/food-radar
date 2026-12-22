@@ -1,13 +1,15 @@
 <script setup>
+import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
 import IngredientThumb from '../recommendation/IngredientThumb.vue'
 import UiPriceChange from '../ui/UiPriceChange.vue'
 import UiSkeleton from '../ui/UiSkeleton.vue'
+import { ingredientCutout } from '../../utils/ingredientPhotos'
 
 // 시장 가격표 한 장. 품목 이름, 빨간 매직 가격, 전일 대비, 시장·조사일을 보여 준다.
 // hang: 줄에 매달린 모양(TagRope 안에서 사용). false이면 바닥에 놓인 가격표로 그려진다.
 // to를 주면 가격표 전체가 링크가 된다.
-defineProps({
+const props = defineProps({
   name: String,
   variant: String,
   price: String,                  // 이미 포맷된 가격. 예: "2,450원"
@@ -22,12 +24,14 @@ defineProps({
   headingLevel: { type: String, default: 'h3' },
   loading: Boolean,
 })
+const cutout = computed(() => ingredientCutout(props.name))
 </script>
 
 <template>
-  <component :is="to ? RouterLink : 'div'" v-bind="to ? { to } : {}" class="price-tag" :class="[`price-tag--${tilt % 3}`, { 'price-tag--hang': hang, 'price-tag--link': to }]">
+  <component :is="to ? RouterLink : 'div'" v-bind="to ? { to } : {}" class="price-tag" :class="[`price-tag--${tilt % 3}`, { 'price-tag--hang': hang, 'price-tag--link': to, 'price-tag--cut': cutout }]">
     <article class="price-tag__body">
       <span class="price-tag__hole" aria-hidden="true" />
+      <img v-if="cutout" class="price-tag__cutout" :src="cutout" alt="" width="256" height="256">
       <template v-if="loading">
         <UiSkeleton width="50%" height="28px" /><UiSkeleton height="44px" /><UiSkeleton width="70%" />
       </template>
@@ -37,7 +41,7 @@ defineProps({
             <component :is="headingLevel" class="price-tag__name">{{ name }}</component>
             <p v-if="variant" class="price-tag__variant">{{ variant }}</p>
           </div>
-          <IngredientThumb v-if="name" :name="name" :size="76" />
+          <IngredientThumb v-if="name" class="price-tag__thumb" :name="name" :size="76" />
         </div>
         <p v-if="price" class="price-tag__price"><span class="price-tag__won">{{ price }}</span><small>{{ unit }}</small></p>
         <p v-else class="price-tag__empty">{{ emptyText }}</p>
@@ -139,4 +143,5 @@ defineProps({
 .price-tag__change { display: flex; align-items: center; gap: 8px; margin: auto 0 0; padding-top: 14px; color: var(--ink-soft); font-size: 13px; }
 .price-tag__where { margin: 2px 0 0; color: var(--ink-soft); font-family: var(--font-note); font-size: 21px; font-weight: 700; letter-spacing: -0.03em; }
 .price-tag:not(:has(.price-tag__change)) .price-tag__where { margin-top: auto; padding-top: 14px; }
+.price-tag__cutout { display: none; }   /* 차분한(calm) 화면에서만 쓴다 */
 </style>

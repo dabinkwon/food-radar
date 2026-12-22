@@ -8,10 +8,13 @@ import PaperNote from '../components/market/PaperNote.vue'
 import PriceTag from '../components/market/PriceTag.vue'
 import StickerButton from '../components/market/StickerButton.vue'
 import UiEmptyState from '../components/ui/UiEmptyState.vue'
-import UiField from '../components/ui/UiField.vue'
 import UiIcon from '../components/ui/UiIcon.vue'
 import UiPagination from '../components/ui/UiPagination.vue'
 import { dotted, kgPrice, marketLabel, topic } from '../utils/format'
+import { ingredientCutout } from '../utils/ingredientPhotos'
+
+// 배너 오른쪽에 놓는 장식 사진. 검색 결과와는 상관없다.
+const decor = ['당근', '토마토', '양파'].map(name => ingredientCutout(name))
 
 const route = useRoute()
 const router = useRouter()
@@ -100,17 +103,25 @@ function detailLink(item) {
 </script>
 
 <template>
-  <MarketPage>
-    <MarketHeading level="h1" title="식자재 시세" note="식자재를 검색하고 품종별 시장 시세를 확인해 보세요." />
+  <MarketPage calm>
+    <section class="banner" aria-labelledby="list-title">
+      <div class="banner__copy">
+        <h1 id="list-title">식자재 시세</h1>
+        <p class="lead">식자재를 검색하고 품종별 시장 시세를 확인해 보세요.</p>
+        <form class="search-form" role="search" @submit.prevent="search">
+          <label class="sr-only" for="ingredient-search">식자재 검색</label>
+          <input id="ingredient-search" v-model="searchInput" class="ui-control" type="search" placeholder="예: 감자, 양파, 쌀">
+          <StickerButton type="submit"><UiIcon name="search" /> 검색</StickerButton>
+        </form>
+      </div>
+      <div class="banner__art" aria-hidden="true">
+        <img v-for="(src, i) in decor" :key="i" :src="src" alt="" width="256" height="256" :class="`art-${i}`">
+      </div>
+    </section>
 
-    <PaperNote class="search-card">
-      <form class="search-form" @submit.prevent="search">
-        <UiField label="식자재 검색" v-slot="{ controlAttrs }">
-          <input v-model="searchInput" v-bind="controlAttrs" type="search" placeholder="예: 감자, 양파, 쌀">
-        </UiField>
-        <StickerButton type="submit"><UiIcon name="search" /> 검색</StickerButton>
-      </form>
-    </PaperNote>
+    <p v-if="!loading && !error && visibleIngredients.length" class="count">
+      {{ searchQuery ? `‘${searchQuery}’ 검색 결과` : '시세가 있는 품목' }} {{ visibleIngredients.length }}개
+    </p>
 
     <div v-if="loading" class="ingredient-grid" role="status" aria-label="식자재 조회 중">
       <PriceTag v-for="n in 6" :key="n" :tilt="n - 1" :hang="false" loading />
@@ -155,10 +166,40 @@ function detailLink(item) {
 </template>
 
 <style scoped>
-.search-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 12px; }
-.search-form :deep(.sticker-btn) { min-height: 46px; padding-inline: 24px; }
-.search-card { margin-bottom: 40px; }
-.ingredient-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 30px 26px; padding-inline: 4px; }
-@media (max-width: 820px) { .ingredient-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 500px) { .ingredient-grid { grid-template-columns: 1fr; } .search-form :deep(.sticker-btn) { padding-inline: 14px; } }
+.banner {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr);
+  align-items: center;
+  gap: 24px;
+  margin: clamp(20px, 3vw, 40px) 0 clamp(28px, 4vw, 44px);
+  padding: clamp(28px, 4vw, 52px) clamp(24px, 4vw, 56px);
+  border-radius: 28px;
+  background: var(--calm-tint);
+  overflow: hidden;
+}
+h1 { margin: 0; font-size: clamp(34px, 4.6vw, 56px); font-weight: 800; line-height: 1.15; letter-spacing: -0.04em; }
+.lead { margin: 14px 0 0; color: var(--ink-soft); font-size: clamp(15px, 1.4vw, 17px); line-height: 1.65; }
+.search-form { display: flex; gap: 10px; max-width: 520px; margin-top: 28px; }
+.search-form .ui-control { flex: 1; min-height: 48px; }
+.search-form :deep(.sticker-btn) { flex: none; }
+
+/* 오른쪽 장식: 겹쳐 놓은 재료 사진 */
+.banner__art { position: relative; min-height: 220px; }
+.banner__art img { position: absolute; height: auto; filter: drop-shadow(0 14px 12px rgb(34 30 26 / 0.22)); }
+.art-0 { width: 52%; left: 2%; top: 4%; }
+.art-1 { width: 56%; right: 0; top: 22%; }
+.art-2 { width: 46%; left: 22%; bottom: -6%; }
+
+.count { margin: 0 0 16px; color: var(--ink-soft); font-size: 15px; }
+.ingredient-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+@media (max-width: 820px) {
+  .banner { grid-template-columns: minmax(0, 1fr); }
+  .banner__art { display: none; }
+  .ingredient-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 500px) {
+  .ingredient-grid { grid-template-columns: 1fr; }
+  .search-form { flex-direction: column; }
+  .search-form :deep(.sticker-btn) { width: 100%; }
+}
 </style>

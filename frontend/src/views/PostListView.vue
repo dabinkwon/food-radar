@@ -14,6 +14,10 @@ import UiIcon from '../components/ui/UiIcon.vue'
 import UiPagination from '../components/ui/UiPagination.vue'
 import UiSkeleton from '../components/ui/UiSkeleton.vue'
 import { dateTime, marketLabel } from '../utils/format'
+import { ingredientCutout } from '../utils/ingredientPhotos'
+
+// 배너 오른쪽 장식 사진
+const decor = ['파', '양파', '당근'].map(name => ingredientCutout(name))
 
 const route = useRoute()
 const router = useRouter()
@@ -89,10 +93,17 @@ watch(marketRetry, async (_next, _previous, onCleanup) => {
 </script>
 
 <template>
-  <MarketPage>
-    <MarketHeading level="h1" title="커뮤니티" note="시장 소식과 구매 경험을 다른 사장님들과 나눠요.">
-      <StickerButton :to="{ name: 'post-create', query: listQuery }"><UiIcon name="pencil" />글쓰기</StickerButton>
-    </MarketHeading>
+  <MarketPage calm>
+    <section class="banner" aria-labelledby="community-title">
+      <div>
+        <h1 id="community-title">커뮤니티</h1>
+        <p class="lead">시장 소식과 구매 경험을 다른 사장님들과 나눠요.</p>
+        <StickerButton :to="{ name: 'post-create', query: listQuery }"><UiIcon name="pencil" />글쓰기</StickerButton>
+      </div>
+      <div class="banner__art" aria-hidden="true">
+        <img v-for="(src, i) in decor" :key="i" :src="src" alt="" width="256" height="256" :class="`art-${i}`">
+      </div>
+    </section>
 
     <div class="market-filters" role="group" aria-label="시장 태그 필터">
       <button type="button" :aria-pressed="marketId === null" @click="changeList(null)">전체</button>
@@ -143,27 +154,52 @@ watch(marketRetry, async (_next, _previous, onCleanup) => {
 </template>
 
 <style scoped>
-.market-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 26px; }
-.market-filters button {
-  min-height: 40px; padding: 6px 16px; border: 2px dashed var(--ink-soft); border-radius: 999px;
-  background: transparent; color: var(--ink); font-family: var(--font-display); font-size: 17px; cursor: pointer;
+.banner {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.7fr);
+  align-items: center;
+  gap: 24px;
+  margin: clamp(20px, 3vw, 40px) 0 clamp(24px, 3vw, 36px);
+  padding: clamp(26px, 3.6vw, 44px) clamp(24px, 4vw, 56px);
+  border-radius: 28px;
+  background: var(--calm-tint);
+  overflow: hidden;
 }
-.market-filters button[aria-pressed='true'] { border: 2px solid var(--ink); background: var(--ink); color: var(--tag); }
-.market-filters button:focus-visible { outline: 3px solid var(--leaf); outline-offset: 3px; }
+h1 { margin: 0; font-size: clamp(32px, 4.2vw, 50px); font-weight: 800; line-height: 1.15; letter-spacing: -0.04em; }
+.lead { margin: 12px 0 24px; color: var(--ink-soft); font-size: clamp(15px, 1.4vw, 17px); line-height: 1.65; }
+.banner__art { position: relative; min-height: 140px; }
+.banner__art img { position: absolute; height: auto; filter: drop-shadow(0 12px 10px rgb(34 30 26 / 0.22)); }
+.art-0 { width: 40%; left: 6%; top: 4%; }
+.art-1 { width: 48%; right: 2%; top: 0; }
+.art-2 { width: 42%; left: 30%; bottom: -10%; }
+
+.market-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 22px; }
+.market-filters button {
+  min-height: 38px; padding: 6px 18px; border: 1px solid rgb(34 30 26 / 0.3); border-radius: 999px;
+  background: transparent; color: var(--ink); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+.market-filters button:hover { background: rgb(34 30 26 / 0.05); }
+.market-filters button[aria-pressed='true'] { border-color: var(--calm-button); background: var(--calm-button); color: #fff; }
+.market-filters button:focus-visible { outline: 2px solid var(--calm-button); outline-offset: 3px; }
 .market-alert { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
 .loading-list { display: grid; gap: 12px; }
-.post-count { margin: 0 0 14px; color: var(--ink-soft); font-family: var(--font-note); font-size: 21px; font-weight: 700; letter-spacing: -0.03em; }
+.post-count { margin: 0 0 14px; color: var(--ink-soft); font-size: 15px; }
 .post-list-card { overflow: hidden; }
 .post-list { margin: 0; padding: 0; list-style: none; }
-.post-list li + li { border-top: 2px dotted rgb(42 31 23 / 0.28); }
-.post-row { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 18px 24px; color: inherit; text-decoration: none; transition: background 0.12s; }
-.post-row:hover { background: #fff4d6; }
-.post-row:focus-visible { outline: 3px solid var(--leaf); outline-offset: -3px; }
+.post-list li + li { border-top: 1px solid var(--calm-line); }
+.post-row { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 18px 26px; color: inherit; text-decoration: none; transition: background 0.15s; }
+.post-row:hover { background: rgb(255 255 255 / 0.6); }
+.post-row:focus-visible { outline: 2px solid var(--calm-button); outline-offset: -2px; }
 .post-row__main { min-width: 0; }
 .post-row__title { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.post-row__title h2 { margin: 0; overflow: hidden; font-family: var(--font-display); font-size: 21px; font-weight: 400; letter-spacing: -0.01em; text-overflow: ellipsis; white-space: nowrap; }
+.post-row__title h2 { margin: 0; overflow: hidden; font-size: 17px; font-weight: 700; letter-spacing: -0.02em; text-overflow: ellipsis; white-space: nowrap; }
 .post-row__meta { margin: 6px 0 0; color: var(--ink-soft); font-size: 13px; }
-.post-row__comments { flex: none; color: var(--ink-soft); font-size: 14px; font-weight: 700; }
+.post-row__comments { flex: none; color: var(--ink-soft); font-size: 14px; font-weight: 600; }
+@media (max-width: 760px) {
+  .banner { grid-template-columns: minmax(0, 1fr); }
+  .banner__art { display: none; }
+}
 @media (max-width: 640px) {
   .post-row { flex-direction: column; align-items: flex-start; gap: 8px; padding: 16px 18px; }
   .post-row__title { flex-wrap: wrap; gap: 8px; }

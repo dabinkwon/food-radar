@@ -3,7 +3,6 @@ import { computed, nextTick, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import IngredientThumb from '../components/recommendation/IngredientThumb.vue'
 import MoneyInput from '../components/recommendation/MoneyInput.vue'
-import MarketHeading from '../components/market/MarketHeading.vue'
 import MarketPage from '../components/market/MarketPage.vue'
 import PaperNote from '../components/market/PaperNote.vue'
 import ReceiptSlip from '../components/market/ReceiptSlip.vue'
@@ -14,6 +13,10 @@ import UiIcon from '../components/ui/UiIcon.vue'
 import { useRecommendationStore } from '../stores/recommendation'
 import { useToastStore } from '../stores/toast'
 import { apiErrorMessage } from '../utils/errors'
+import { ingredientCutout } from '../utils/ingredientPhotos'
+
+// 배너 오른쪽 장식 사진. 입력과는 상관없다.
+const decor = ['감자', '시금치', '파'].map(name => ingredientCutout(name))
 
 const router = useRouter()
 const store = useRecommendationStore()
@@ -74,12 +77,16 @@ async function submit() {
 </script>
 
 <template>
-  <MarketPage>
-    <MarketHeading
-      level="h1"
-      title="구매 추천"
-      note="서울 소매 시세로, 살 품목을 넣으면 운송비까지 더해 총비용이 낮은 시장 3곳을 골라 드려요."
-    />
+  <MarketPage calm>
+    <section class="banner" aria-labelledby="rec-title">
+      <div>
+        <h1 id="rec-title">구매 추천</h1>
+        <p class="lead">서울 소매 시세로, 살 품목을 넣으면 운송비까지 더해 총비용이 낮은 시장 3곳을 골라 드려요.</p>
+      </div>
+      <div class="banner__art" aria-hidden="true">
+        <img v-for="(src, i) in decor" :key="i" :src="src" alt="" width="256" height="256" :class="`art-${i}`">
+      </div>
+    </section>
 
     <UiAlert v-if="store.catalogState === 'error'" tone="danger" class="catalog-error">
       품목과 시장 목록을 불러오지 못했어요.
@@ -162,7 +169,7 @@ async function submit() {
           </UiField>
 
           <details class="fees-fold" :open="feesOpen" @toggle="feesOpen = $event.target.open">
-            <summary>{{ store.feeCount ? `시장별 운송비 ${store.feeCount}곳 입력함 · 고치기` : '시장별 운송비를 알고 있다면 입력하기' }}</summary>
+            <summary>{{ store.feeCount ? `시장별 운송비 ${store.feeCount}곳 입력함` : '시장별 운송비 (선택)' }}</summary>
             <div class="bulk">
               <label for="bulk-fee">모든 시장에 같은 금액</label>
               <MoneyInput id="bulk-fee" v-model="bulkFee" placeholder="예: 3,000" />
@@ -189,16 +196,35 @@ async function submit() {
 </template>
 
 <style scoped>
+.banner {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.7fr);
+  align-items: center;
+  gap: 24px;
+  margin: clamp(20px, 3vw, 40px) 0 clamp(24px, 3vw, 36px);
+  padding: clamp(26px, 3.6vw, 44px) clamp(24px, 4vw, 56px);
+  border-radius: 28px;
+  background: var(--calm-tint);
+  overflow: hidden;
+}
+h1 { margin: 0; font-size: clamp(32px, 4.2vw, 50px); font-weight: 800; line-height: 1.15; letter-spacing: -0.04em; }
+.lead { max-width: 30em; margin: 12px 0 0; color: var(--ink-soft); font-size: clamp(15px, 1.4vw, 17px); line-height: 1.65; }
+.banner__art { position: relative; min-height: 150px; }
+.banner__art img { position: absolute; height: auto; filter: drop-shadow(0 12px 10px rgb(34 30 26 / 0.22)); }
+.art-0 { width: 46%; left: 4%; top: 8%; }
+.art-1 { width: 50%; right: 2%; top: 0; }
+.art-2 { width: 42%; left: 30%; bottom: -10%; }
+
 .catalog-error { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
-.layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 28px; align-items: start; }
-.steps { display: grid; gap: 26px; }
-h2 { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 0 0 16px; font-family: var(--font-display); font-size: 26px; font-weight: 400; letter-spacing: -0.01em; }
-h2 small { color: var(--ink-soft); font-family: var(--font-note); font-size: 20px; font-weight: 700; letter-spacing: -0.03em; }
-/* 단계 번호: 빨간 매직으로 동그라미 */
+.layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 24px; align-items: start; }
+.steps { display: grid; gap: 20px; }
+.step { padding: clamp(20px, 2.6vw, 30px); }
+h2 { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 0 0 18px; font-size: 22px; font-weight: 700; letter-spacing: -0.03em; }
+h2 small { color: var(--ink-soft); font-size: 14px; font-weight: 400; letter-spacing: 0; }
+/* 단계 번호: 1, 2 순서로 진행하는 입력이라 번호를 둔다 */
 .step__no {
-  display: inline-grid; flex: none; width: 34px; height: 34px; place-items: center;
-  border: 2.5px solid var(--ink); border-radius: 50%; background: var(--marker); color: #fff;
-  font-family: var(--font-display); font-size: 18px; transform: rotate(-6deg);
+  display: inline-grid; flex: none; width: 30px; height: 30px; place-items: center;
+  border-radius: 50%; background: var(--calm-button); color: #fff; font-size: 15px; font-weight: 700;
 }
 
 .items { margin: 0; padding: 0; list-style: none; }
@@ -208,14 +234,15 @@ h2 small { color: var(--ink-soft); font-family: var(--font-note); font-size: 20p
   align-items: center;
   gap: 12px;
   padding-block: 12px;
-  border-bottom: 2px dotted rgb(42 31 23 / 0.28);
+  border-bottom: 1px solid var(--calm-line);
 }
-.item__name { font-family: var(--font-display); font-size: 21px; font-weight: 400; }
+.item:last-child { border-bottom: 0; }
+.item__name { font-size: 18px; font-weight: 700; letter-spacing: -0.02em; }
 .kg {
-  display: flex; align-items: center; min-height: 46px; padding-inline: 14px;
-  border: 2px solid var(--ink); border-radius: 10px; background: var(--tag);
+  display: flex; align-items: center; min-height: 46px; padding-inline: 22px 26px;
+  border: 1px solid rgb(34 30 26 / 0.22); border-radius: 999px; background: #fff;
 }
-.kg:focus-within { box-shadow: 0 0 0 3px var(--leaf); }
+.kg:focus-within { border-color: var(--calm-button); box-shadow: 0 0 0 3px rgb(49 73 42 / 0.2); }
 .kg.is-invalid { border-color: var(--marker-ink); }
 .kg input {
   flex: 1; min-width: 0; padding: 10px 0; border: 0; background: transparent; color: var(--ink);
@@ -226,60 +253,65 @@ h2 small { color: var(--ink-soft); font-family: var(--font-note); font-size: 20p
 .kg span { margin-left: 4px; color: var(--ink-soft); }
 
 .icon-button {
-  display: grid; width: 40px; height: 40px; place-items: center; border: 0; border-radius: 8px;
+  display: grid; width: 40px; height: 40px; place-items: center; border: 0; border-radius: 50%;
   background: transparent; color: var(--ink-soft); font-size: 16px; cursor: pointer;
   transition: background 0.12s, color 0.12s;
 }
-.icon-button:hover { background: #fdebe7; color: var(--marker-ink); }
-.icon-button:focus-visible { outline: 3px solid var(--leaf); outline-offset: 2px; }
+.icon-button:hover { background: rgb(255 255 255 / 0.8); color: var(--marker-ink); }
+.icon-button:focus-visible { outline: 2px solid var(--calm-button); outline-offset: 2px; }
 .add-button { margin-top: 18px; }
 .add-row { max-width: 280px; margin-top: 16px; }
-.error { margin: 10px 0 0; color: var(--marker-ink); font-size: 14px; font-weight: 700; }
+.error { margin: 10px 0 0; color: var(--marker-ink); font-size: 14px; font-weight: 600; }
 
 /* 담은 품목이 없을 때의 안내 */
-.starter { padding: 6px 0 4px; }
-.starter__lead { margin: 0 0 14px; color: var(--ink-soft); font-family: var(--font-note); font-size: 22px; font-weight: 700; letter-spacing: -0.03em; }
+.starter { padding: 2px 0; }
+.starter__lead { margin: 0 0 14px; color: var(--ink-soft); font-size: 16px; }
 .starter__chips { display: flex; flex-wrap: wrap; gap: 10px; }
 .starter__chips button {
   display: inline-flex; align-items: center; gap: 8px;
-  min-height: 44px; padding: 6px 18px; border: 2px dashed var(--ink-soft); border-radius: 999px;
-  background: transparent; color: var(--ink); font-family: var(--font-display); font-size: 18px; cursor: pointer;
-  transition: background 0.12s, border-color 0.12s;
+  min-height: 46px; padding: 6px 20px 6px 8px; border: 1px solid rgb(34 30 26 / 0.18); border-radius: 999px;
+  background: #fff; color: var(--ink); font-size: 16px; font-weight: 600; cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
 }
-.starter__chips button:hover { border: 2px solid var(--ink); background: #fff4d6; }
-.starter__chips button:focus-visible { outline: 3px solid var(--leaf); outline-offset: 3px; }
+.starter__chips button:hover { border-color: var(--calm-button); background: var(--calm-tint-2); }
+.starter__chips button:focus-visible { outline: 2px solid var(--calm-button); outline-offset: 3px; }
 .starter__loading { margin: 0; color: var(--ink-soft); }
 
 .budget-field { max-width: 360px; margin-bottom: 20px; }
 
 /* 운송비 접이식 영역 */
 .fees-fold > summary {
-  display: inline-flex; align-items: center; min-height: 44px; padding: 6px 18px;
-  border: 2px dashed var(--ink-soft); border-radius: 999px; color: var(--ink);
-  font-family: var(--font-display); font-size: 17px; cursor: pointer; list-style: none;
+  display: inline-flex; align-items: center; min-height: 38px; padding: 7px 18px;
+  border: 1px solid rgb(34 30 26 / 0.4); border-radius: 999px; background: transparent; color: var(--ink);
+  font-size: 14px; font-weight: 600; cursor: pointer; list-style: none;
 }
 .fees-fold > summary::-webkit-details-marker { display: none; }
-.fees-fold > summary::before { content: "+"; margin-right: 8px; font-size: 20px; }
+.fees-fold > summary::before { content: "+"; margin-right: 8px; font-size: 16px; }
 .fees-fold[open] > summary::before { content: "−"; }
-.fees-fold > summary:hover { border: 2px solid var(--ink); background: #fff4d6; }
-.fees-fold > summary:focus-visible { outline: 3px solid var(--leaf); outline-offset: 3px; }
-.bulk { display: grid; grid-template-columns: auto minmax(0, 220px) auto; align-items: center; gap: 12px; margin: 18px 0 4px; padding-bottom: 14px; border-bottom: 2px solid var(--ink); }
-.bulk label { font-family: var(--font-note); font-size: 20px; font-weight: 700; letter-spacing: -0.03em; }
+.fees-fold > summary:hover { border-color: rgb(34 30 26 / 0.5); background: rgb(34 30 26 / 0.05); }
+.fees-fold > summary:focus-visible { outline: 2px solid var(--calm-button); outline-offset: 3px; }
+.bulk { display: grid; grid-template-columns: auto minmax(0, 220px) auto; align-items: center; gap: 12px; margin: 18px 0 4px; padding-bottom: 14px; border-bottom: 1px solid var(--calm-line); }
+.bulk label { font-size: 15px; font-weight: 600; }
 .fees { margin: 0; padding: 0; list-style: none; }
 .fees li {
   display: flex; align-items: center; justify-content: space-between; gap: 16px;
-  padding-block: 12px; border-bottom: 2px dotted rgb(42 31 23 / 0.28);
+  padding-block: 12px; border-bottom: 1px solid var(--calm-line);
 }
 .fees li:last-child { border-bottom: 0; }
-.fees label { font-family: var(--font-display); font-size: 20px; }
+.fees label { font-size: 16px; font-weight: 600; }
 .fees__input { width: 240px; }
 
 .summary { position: sticky; top: calc(var(--header-height) + 16px); }
+.summary :deep(.sticker-btn) { margin-top: 20px; }
 .note { margin: 14px 0 0; color: var(--ink-soft); font-size: 13px; text-align: center; text-wrap: balance; }
 
 @media (max-width: 960px) {
   .layout { grid-template-columns: minmax(0, 1fr); }
   .summary { position: static; order: 2; }
+}
+@media (max-width: 760px) {
+  .banner { grid-template-columns: minmax(0, 1fr); }
+  .banner__art { display: none; }
 }
 @media (max-width: 640px) {
   .item { grid-template-columns: 44px minmax(0, 1fr) 40px; grid-template-areas: 'thumb name remove' 'variant variant variant' 'kg kg kg'; row-gap: 8px; }

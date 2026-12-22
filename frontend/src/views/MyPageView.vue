@@ -50,10 +50,10 @@ async function saveProfile() {
 </script>
 
 <template>
-  <MarketPage v-if="auth.account">
+  <MarketPage v-if="auth.account" calm>
     <MarketHeading level="h1" title="마이페이지" note="내 정보와 이번 달 지출을 한곳에서 확인해요." />
     <div class="profile-layout">
-      <PaperNote as="section" tape aria-label="내 프로필" class="profile-card">
+      <PaperNote as="section" aria-label="내 프로필" class="profile-card">
         <div class="profile-card__identity">
           <UiAvatar :name="auth.account.nickname || auth.account.username" size="large" />
           <div>
@@ -89,7 +89,7 @@ async function saveProfile() {
 .profile-layout { display: grid; grid-template-columns: minmax(300px, 0.95fr) minmax(0, 2.1fr); gap: 30px; align-items: start; margin-top: 4px; }
 .profile-card { padding: clamp(24px, 2.8vw, 32px); }
 .profile-card__identity { display: flex; align-items: center; gap: 16px; margin-bottom: 24px; }
-.profile-card__identity h2 { margin: 0; font-family: var(--font-display); font-size: 26px; font-weight: 400; overflow-wrap: anywhere; }
+.profile-card__identity h2 { margin: 0; font-size: 24px; font-weight: 800; letter-spacing: -0.03em; overflow-wrap: anywhere; }
 .profile-card__identity p { margin: 4px 0 0; color: var(--ink-soft); font-size: 14px; }
 .profile-form { display: grid; gap: 18px; }
 .profile-actions { display: grid; grid-template-columns: 1fr auto; gap: 12px; margin-top: 4px; }

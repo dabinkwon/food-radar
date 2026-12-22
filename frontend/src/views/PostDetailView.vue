@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { createComment, deleteComment, deletePost, getPost } from '../api/community'
+import { createComment, deleteComment, deletePost, getPost, updateComment } from '../api/community'
 import MarketPage from '../components/market/MarketPage.vue'
 import PaperNote from '../components/market/PaperNote.vue'
 import Stamp from '../components/market/Stamp.vue'
@@ -9,6 +9,7 @@ import StickerButton from '../components/market/StickerButton.vue'
 import UiAlert from '../components/ui/UiAlert.vue'
 import UiAvatar from '../components/ui/UiAvatar.vue'
 import UiBreadcrumb from '../components/ui/UiBreadcrumb.vue'
+import UiConfirmDialog from '../components/ui/UiConfirmDialog.vue'
 import UiEmptyState from '../components/ui/UiEmptyState.vue'
 import UiField from '../components/ui/UiField.vue'
 import UiSkeleton from '../components/ui/UiSkeleton.vue'
@@ -102,9 +103,62 @@ async function submitComment() {
   }
 }
 
+// 댓글 수정: 한 번에 하나만 인라인으로 편집한다.
+const editingId = ref(null)
+const editContent = ref('')
+const editError = ref('')
+function startEdit(comment) {
+  if (busy.value) return
+  editingId.value = comment.id
+  editContent.value = comment.content
+  editError.value = ''
+}
+function cancelEdit() {
+  editingId.value = null
+  editError.value = ''
+}
+async function saveEdit(comment) {
+  if (busy.value || !isOwner(comment.author_id) || !article.value) return
+  const content = editContent.value.trim()
+  if (!content) {
+    editError.value = '댓글 내용을 입력해 주세요.'
+    return
+  }
+  if (content === comment.content) {
+    cancelEdit()
+    return
+  }
+  const postId = article.value.id
+  const token = auth.token
+  editError.value = ''
+  mutation.value = `edit-${comment.id}`
+  try {
+    const saved = await updateComment(postId, comment.id, content, token)
+    if (!isCurrent(postId) || auth.token !== token) return
+    const target = article.value.comments.find(item => item.id === comment.id)
+    if (target) target.content = saved.content
+    editingId.value = null
+    toast.success('댓글을 수정했어요.')
+  } catch (error) {
+    if (isCurrent(postId) && auth.token === token) {
+      editError.value = handleWriteError(error, token, '댓글을 수정하지 못했어요. 다시 시도해 주세요.')
+    }
+  } finally {
+    mutation.value = ''
+  }
+}
+
+// 삭제는 확인 모달을 거친다. pending에 지울 대상을 담아 두고, 확인하면 실제로 지운다.
+const pending = ref(null) // { type: 'post' } | { type: 'comment', comment }
+function confirmDelete() {
+  const target = pending.value
+  pending.value = null
+  if (target?.type === 'post') removePost()
+  else if (target?.type === 'comment') removeComment(target.comment)
+}
+
 async function removeComment(comment) {
   if (busy.value || !isOwner(comment.author_id) || !article.value) return
-  if (!window.confirm('이 댓글을 삭제할까요?')) return
   const postId = article.value.id
   const token = auth.token
   actionError.value = ''
@@ -125,7 +179,6 @@ async function removeComment(comment) {
 
 async function removePost() {
   if (busy.value || !article.value || !isOwner(article.value.author.id)) return
-  if (!window.confirm('게시글을 삭제할까요? 작성된 댓글도 함께 삭제됩니다.')) return
   const postId = article.value.id
   const token = auth.token
   actionError.value = ''
@@ -146,7 +199,7 @@ async function removePost() {
 </script>
 
 <template>
-  <MarketPage>
+  <MarketPage calm>
     <UiBreadcrumb :items="[{ label: '커뮤니티', to: listLink }, { label: '게시글' }]" />
 
     <div class="detail-layout">
@@ -167,7 +220,7 @@ async function removePost() {
       </PaperNote>
 
       <template v-else-if="article">
-        <PaperNote as="article" tape class="post-detail">
+        <PaperNote as="article" class="post-detail">
           <Stamp :tone="article.market ? 'marker' : 'ink'" :dashed="!article.market">{{ marketLabel(article.market?.name) || '시장 무관' }}</Stamp>
           <h1>{{ article.title }}</h1>
           <div class="post-meta">
@@ -177,7 +230,7 @@ async function removePost() {
             </p>
             <div v-if="isOwner(article.author.id)" class="post-actions">
               <StickerButton variant="ghost" size="sm" :disabled="busy" @click="router.push(editLink)">수정</StickerButton>
-              <StickerButton variant="danger" size="sm" :disabled="busy" @click="removePost">{{ mutation === 'post' ? '삭제하는 중…' : '삭제' }}</StickerButton>
+              <StickerButton variant="danger" size="sm" :disabled="busy" @click="pending = { type: 'post' }">{{ mutation === 'post' ? '삭제하는 중…' : '삭제' }}</StickerButton>
             </div>
           </div>
           <p class="post-content">{{ article.content }}</p>
@@ -197,11 +250,23 @@ async function removePost() {
                     <strong>{{ comment.author_nickname || '사용자' }}</strong>
                     <time :datetime="comment.created_at">{{ dateTime(comment.created_at) }}</time>
                   </div>
-                  <StickerButton v-if="isOwner(comment.author_id)" variant="danger" size="sm" :disabled="busy" @click="removeComment(comment)">
-                    {{ mutation === `comment-${comment.id}` ? '삭제하는 중…' : '삭제' }}
-                  </StickerButton>
+                  <div v-if="isOwner(comment.author_id) && editingId !== comment.id" class="comment__actions">
+                    <StickerButton variant="ghost" size="sm" :disabled="busy" @click="startEdit(comment)">수정</StickerButton>
+                    <StickerButton variant="danger" size="sm" :disabled="busy" @click="pending = { type: 'comment', comment }">
+                      {{ mutation === `comment-${comment.id}` ? '삭제하는 중…' : '삭제' }}
+                    </StickerButton>
+                  </div>
                 </div>
-                <p class="comment__content">{{ comment.content }}</p>
+                <form v-if="editingId === comment.id" class="comment-edit" @submit.prevent="saveEdit(comment)">
+                  <UiField label="댓글 수정" :error="editError" v-slot="{ controlAttrs }">
+                    <textarea v-model="editContent" v-bind="controlAttrs" name="comment-edit" rows="3" required :disabled="busy" @keydown.esc="cancelEdit" />
+                  </UiField>
+                  <div class="comment-form__actions">
+                    <StickerButton variant="ghost" size="sm" :disabled="busy" @click="cancelEdit">취소</StickerButton>
+                    <StickerButton type="submit" size="sm" :disabled="busy">{{ mutation === `edit-${comment.id}` ? '저장하는 중…' : '저장' }}</StickerButton>
+                  </div>
+                </form>
+                <p v-else class="comment__content">{{ comment.content }}</p>
               </div>
             </li>
           </ul>
@@ -223,30 +288,41 @@ async function removePost() {
         <div class="detail-footer"><StickerButton :to="listLink" variant="ghost">목록으로</StickerButton></div>
       </template>
     </div>
+
+    <UiConfirmDialog
+      :open="!!pending"
+      :title="pending?.type === 'post' ? '게시글을 삭제할까요?' : '댓글을 삭제할까요?'"
+      :description="pending?.type === 'post' ? '작성된 댓글도 함께 삭제되고, 삭제하면 되돌릴 수 없어요.' : '삭제하면 되돌릴 수 없어요.'"
+      confirm-label="삭제하기"
+      @confirm="confirmDelete"
+      @cancel="pending = null"
+    />
   </MarketPage>
 </template>
 
 <style scoped>
-.detail-layout { max-width: 860px; margin: 24px auto 0; display: grid; gap: 28px; }
+.detail-layout { max-width: 860px; margin: 24px auto 0; display: grid; gap: 20px; }
 .detail-loading { display: grid; gap: 18px; }
 .post-detail, .comment-card { padding: clamp(22px, 3.2vw, 38px); }
-.post-detail h1 { margin: 14px 0 16px; font-family: var(--font-display); font-size: clamp(28px, 4vw, 40px); font-weight: 400; line-height: 1.25; letter-spacing: -0.01em; overflow-wrap: anywhere; }
-.post-meta { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding-bottom: 20px; border-bottom: 2px dotted rgb(42 31 23 / 0.28); }
+.post-detail h1 { margin: 14px 0 16px; font-size: clamp(26px, 3.6vw, 36px); font-weight: 800; line-height: 1.3; letter-spacing: -0.035em; overflow-wrap: anywhere; }
+.post-meta { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding-bottom: 20px; border-bottom: 1px solid rgb(34 30 26 / 0.15); }
 .post-meta__author { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin: 0; font-size: 14px; }
 .post-meta time, .comment__meta time { color: var(--ink-soft); font-size: 13px; }
-.post-actions { display: flex; gap: 10px; }
+.post-actions { display: flex; gap: 8px; }
 .post-content { margin: 24px 0 0; white-space: pre-wrap; line-height: 1.85; overflow-wrap: anywhere; }
-.comment-card h2 { margin: 0 0 12px; font-family: var(--font-display); font-size: 26px; font-weight: 400; }
+.comment-card h2 { margin: 0 0 12px; font-size: 20px; font-weight: 700; letter-spacing: -0.03em; }
 .no-comments { color: var(--ink-soft); font-size: 15px; padding-block: 12px; }
 .comment-list { list-style: none; margin: 0; padding: 0; }
-.comment { display: flex; align-items: flex-start; gap: 12px; padding-block: 16px; border-top: 2px dotted rgb(42 31 23 / 0.28); }
+.comment { display: flex; align-items: flex-start; gap: 12px; padding-block: 16px; border-top: 1px solid var(--calm-line); }
 .comment__body { min-width: 0; flex: 1; }
 .comment__meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .comment__author { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; }
 .comment__content { white-space: pre-wrap; overflow-wrap: anywhere; margin: 6px 0 0; }
-.comment-form { display: grid; gap: 12px; margin-top: 22px; padding-top: 20px; border-top: 2px solid var(--ink); }
-.comment-form__actions { display: flex; justify-content: flex-end; }
-.comment-guest { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 22px; padding: 14px 18px; border: 2px dashed var(--ink-soft); border-radius: 8px; }
+.comment-form { display: grid; gap: 12px; margin-top: 22px; padding-top: 20px; border-top: 1px solid rgb(34 30 26 / 0.3); }
+.comment-form__actions { display: flex; justify-content: flex-end; gap: 8px; }
+.comment__actions { display: flex; gap: 6px; }
+.comment-edit { display: grid; gap: 10px; margin-top: 8px; }
+.comment-guest { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 22px; padding: 12px 20px; border-radius: 999px; background: #fff; }
 .comment-guest p { color: var(--ink-soft); font-size: 14px; margin: 0; }
 .detail-footer { display: flex; justify-content: flex-end; }
 @media (max-width: 520px) { .post-actions { width: 100%; } }

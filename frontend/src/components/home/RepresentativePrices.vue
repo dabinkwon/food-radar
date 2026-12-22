@@ -71,7 +71,7 @@ watch(retry, async (_value, _previous, onCleanup) => {
 <template>
   <section class="prices" aria-labelledby="prices-title">
     <MarketHeading id="prices-title" title="오늘의 가격표" note="최근 조사 기준, kg당 소매 가격">
-      <StickerButton :to="{ name: 'ingredients' }" variant="ghost" size="sm">전체 시세 보기 <span aria-hidden="true">→</span></StickerButton>
+      
     </MarketHeading>
 
     <TagRope v-if="loading" role="status" aria-label="대표 시세 조회 중">

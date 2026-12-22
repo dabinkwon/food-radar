@@ -7,6 +7,7 @@ import { useAuthStore } from './stores/auth'
 import 'bootstrap-icons/font/bootstrap-icons.css'
 import './assets/base.css'
 import './assets/market-theme.css'
+import './assets/market-calm.css'
 
 const app = createApp(App)
 
