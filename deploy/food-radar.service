@@ -1,0 +1,15 @@
+# /etc/systemd/system/food-radar.service
+# 서버가 켜질 때 Django(Gunicorn)를 자동으로 실행한다.
+[Unit]
+Description=FOOD RADAR (Gunicorn)
+After=network.target
+
+[Service]
+User=ubuntu
+WorkingDirectory=/home/ubuntu/app/backend
+EnvironmentFile=/home/ubuntu/app/backend/.env
+ExecStart=/home/ubuntu/app/backend/venv/bin/gunicorn config.wsgi:application --bind 127.0.0.1:8000 --workers 2
+Restart=always
+
+[Install]
+WantedBy=multi-user.target

@@ -26,9 +26,11 @@ load_dotenv(BASE_DIR / '.env')
 SECRET_KEY = os.environ['DJANGO_SECRET_KEY']
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+# 개발 PC에서는 기본값(DEBUG 켜짐)을 쓰고, 서버에서는 .env에 DJANGO_DEBUG=False 와 DJANGO_ALLOWED_HOSTS 를 넣는다.
+DEBUG = os.getenv('DJANGO_DEBUG', 'True').lower() in ('1', 'true', 'yes')
 
-ALLOWED_HOSTS = []
+# 쉼표로 구분한 서버 주소. 예: DJANGO_ALLOWED_HOSTS=16.178.144.94,example.com
+ALLOWED_HOSTS = [host.strip() for host in os.getenv('DJANGO_ALLOWED_HOSTS', '').split(',') if host.strip()]
 
 
 # Application definition
@@ -137,6 +139,7 @@ USE_TZ = True
 # https://docs.djangoproject.com/en/5.2/howto/static-files/
 
 STATIC_URL = 'static/'
+STATIC_ROOT = BASE_DIR / 'staticfiles'  # collectstatic 결과(관리자 화면 파일). Nginx가 서빙한다.
 
 # Default primary key field type
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field
