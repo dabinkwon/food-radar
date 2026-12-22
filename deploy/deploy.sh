@@ -41,7 +41,12 @@ check_master() {
 
 deploy_frontend() {
   echo "== 프론트 빌드"
-  (cd frontend && npm ci --silent && npm run build)
+  # node_modules가 없을 때만 설치한다. 윈도우에서는 npm ci가 node_modules를 지우다가
+  # 다른 프로그램(VS Code, 개발 서버)이 쓰는 파일 때문에 중간에 실패해 폴더가 망가질 수 있다.
+  if [ ! -d frontend/node_modules ]; then
+    (cd frontend && npm ci)
+  fi
+  (cd frontend && npm run build)
   echo "== 프론트 업로드"
   "${SCP[@]}" -rq frontend/dist "$REMOTE:~/frontend-dist.new"
   # 새 폴더를 올린 뒤 한 번에 바꿔서, 올리는 동안에도 사이트가 끊기지 않게 한다.
