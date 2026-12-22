@@ -5,7 +5,7 @@
 사용자 관점의 흐름은 [DATA_USAGE.md](DATA_USAGE.md)를 참고하세요.
 
 - 구현됨: `ingredients`(모델, 수집, 시세 조회 API), `recommendations`, `purchases`(구매 계획·월별 요약·영수증 분석), `community`
-- 프런트 연동: 시세 조회·추천·구매 계획·영수증 분석 완료. 커뮤니티 화면은 아직 없음
+- 프런트 연동: 시세 조회·추천·구매 계획·영수증 분석·회원 인증·마이페이지·커뮤니티 완료
 
 ---
 
@@ -238,6 +238,7 @@ class PurchasePlanItem(models.Model):
 > 월별 요약(`summary/?month=YYYY-MM`)은 설계서 항목(`actual_spend_krw`, `completed_count`) 외에 화면용 `estimated_spend_krw`(같은 달 완료 건의 예상 지출)와 `pending_count`(구매 예정 전체 건수)를 돌려줍니다.
 
 - `PATCH /purchase-plans/{id}/` : `status=completed`, `purchased_at`, `actual_total_krw` 저장. 이미 완료된 계획은 400.
+- `DELETE /purchase-plans/{id}/` : 본인 구매 계획을 삭제합니다. 완료된 계획도 삭제할 수 있습니다.
 - 이 기능은 수집 데이터(시세)를 쓰지 않습니다.
 - 월별 집계 (`summary/?month=YYYY-MM`):
 
@@ -261,6 +262,8 @@ PurchasePlan.objects.filter(
 
 ### F11·F12 커뮤니티
 - `Post.market = ForeignKey('ingredients.Market', null=True, blank=True, on_delete=SET_NULL)` : 시장 태그는 `Market`을 그대로 참조합니다. 태그 후보는 `GET /markets/`.
+- `GET /posts/`와 `GET /posts/{id}/`는 공개 조회이며, 게시글 목록 필터와 페이지네이션을 지원합니다. 게시글 및 댓글 작성은 로그인 사용자에게 허용됩니다.
+- `PATCH`·`DELETE /posts/{id}/` 및 `PATCH`·`DELETE /posts/{post_id}/comments/{id}/`는 작성자 본인에게만 허용됩니다.
 
 ---
 

@@ -1,15 +1,15 @@
 # components/market — 시장 가격표 테마 공통 컴포넌트
 
 "시장 가격표" 디자인(크림색 종이, 빨간 매직 가격, 도장, 영수증 쪽지)을 만드는 공통 부품입니다.
-색·글꼴·종이 배경은 `src/assets/market-theme.css` 한 곳에 있습니다. 색을 바꾸려면 그 파일만 고치면 됩니다.
+기본 색·글꼴·종이 배경은 `src/assets/market-theme.css`에 있으며, 현재 서비스의 차분하고 따뜻한 테마는 `src/assets/market-calm.css`에서 적용합니다.
 
 ## 쓰는 법
-화면 전체를 `MarketPage`로 감싸고, 아래 컴포넌트를 가져다 씁니다.
-`MarketPage`가 열려 있는 동안만 body에 `is-market` 클래스가 붙어 종이 배경이 켜지고, 화면을 벗어나면 꺼집니다.
+현재 화면 전체를 `<MarketPage calm>`으로 감싸고, 아래 컴포넌트를 가져다 씁니다.
+`MarketPage`가 열려 있는 동안 body에 `is-market` 클래스가 붙으며, `calm`이 설정된 경우 `is-calm` 클래스와 차분한 테마가 함께 적용됩니다. 화면을 벗어나면 꺼집니다.
 테마를 쓰지 않는 화면에는 영향이 없습니다.
 
 ```vue
-<MarketPage>
+<MarketPage calm>
   <MarketHeading level="h1" title="제목" note="손글씨 설명">
     <StickerButton to="/somewhere">오른쪽 버튼</StickerButton>
   </MarketHeading>
