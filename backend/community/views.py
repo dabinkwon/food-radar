@@ -1,5 +1,5 @@
 from django.db.models import Count, Prefetch
-from rest_framework.generics import CreateAPIView, DestroyAPIView, get_object_or_404
+from rest_framework.generics import CreateAPIView, RetrieveUpdateDestroyAPIView, get_object_or_404
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import SAFE_METHODS, IsAuthenticated, IsAuthenticatedOrReadOnly
 from rest_framework.viewsets import ModelViewSet
@@ -66,9 +66,11 @@ class CommentCreateView(CreateAPIView):
         serializer.save(post=post, author=self.request.user)
 
 
-class CommentDeleteView(DestroyAPIView):
+class CommentDeleteView(RetrieveUpdateDestroyAPIView):
+    """댓글 수정(PATCH)과 삭제(DELETE). 작성자만 가능하다."""
     permission_classes = (IsAuthorOrReadOnly,)
     serializer_class = CommentSerializer
+    http_method_names = ['patch', 'delete', 'options']
 
     def get_queryset(self):
         # 경로의 게시글에 속한 댓글에만 삭제를 허용한다.

@@ -192,3 +192,19 @@ class CommunityAPITests(APITestCase):
         self.assertEqual(self.client.delete(wrong_post).status_code, 404)
         self.assertEqual(self.client.delete(url).status_code, 204)
         self.assertEqual(self.client.delete(url).status_code, 404)
+
+    def test_comment_update_requires_ownership_and_only_changes_content(self):
+        url = reverse('community:comment-delete', args=[self.post.pk, self.comment.pk])
+        self.authenticate(self.author_token)
+        self.assertEqual(self.client.patch(url, {'content': '남의 댓글'}, format='json').status_code, 403)
+
+        self.authenticate(self.reader_token)
+        wrong_post = reverse('community:comment-delete', args=[self.other_post.pk, self.comment.pk])
+        self.assertEqual(self.client.patch(wrong_post, {'content': '수정'}, format='json').status_code, 404)
+        self.assertEqual(self.client.patch(url, {'content': '  '}, format='json').status_code, 400)
+        response = self.client.patch(url, {'content': '수정한 댓글', 'author_id': self.author.pk}, format='json')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['content'], '수정한 댓글')
+        self.assertEqual(response.json()['author_id'], self.reader.pk)
+        self.comment.refresh_from_db()
+        self.assertEqual(self.comment.content, '수정한 댓글')
