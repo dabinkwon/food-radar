@@ -17,6 +17,16 @@
 }
 
 body.is-calm { background-color: var(--calm-ground); background-image: none; }
+/* 눈보호 모드(낮음)처럼 파란빛을 살짝 줄인 따뜻한 톤. 배경·카드·사진·장바구니 전체에 같은 정도로 입힌다. */
+body.is-calm::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  pointer-events: none;
+  background: rgb(255 192 110 / 0.14);
+  mix-blend-mode: multiply;
+}
 body.is-calm .app-header { background: rgb(244 242 238 / 0.92); border-bottom-color: var(--calm-line); }
 
 .market-page--calm {
