@@ -229,10 +229,41 @@ class ReadPlanTests(PurchasePlanTestCase):
     def test_unknown_plan_is_404(self):
         self.assertEqual(self.client.get(f'{BASE}99999/', **self.auth()).status_code, 404)
 
-    def test_put_and_delete_are_not_allowed(self):
+    def test_put_is_not_allowed(self):
         plan = self.make_plan()
         self.assertEqual(self.client.put(f'{BASE}{plan.pk}/', {}, content_type='application/json', **self.auth()).status_code, 405)
-        self.assertEqual(self.client.delete(f'{BASE}{plan.pk}/', **self.auth()).status_code, 405)
+
+
+class DeletePlanTests(PurchasePlanTestCase):
+    def delete(self, plan, token=None):
+        return self.client.delete(f'{BASE}{plan.pk}/', **self.auth(token))
+
+    def test_saved_plan_can_be_deleted_with_its_items(self):
+        plan = self.make_plan()
+        self.assertEqual(self.delete(plan).status_code, 204)
+        self.assertFalse(PurchasePlan.objects.filter(pk=plan.pk).exists())
+        self.assertFalse(PurchasePlanItem.objects.filter(plan_id=plan.pk).exists())
+        self.assertEqual(self.client.get(f'{BASE}{plan.pk}/', **self.auth()).status_code, 404)
+
+    def test_completed_plan_can_be_deleted_and_leaves_the_monthly_summary(self):
+        plan = self.make_plan()
+        self.assertEqual(self.complete(plan).status_code, 200)
+        before = self.client.get(f'{BASE}summary/?month=2026-12', **self.auth()).json()
+        self.assertEqual(before['actual_spend_krw'], 85400)
+        self.assertEqual(self.delete(plan).status_code, 204)
+        self.assertFalse(PurchasePlan.objects.filter(pk=plan.pk).exists())
+        after = self.client.get(f'{BASE}summary/?month=2026-12', **self.auth()).json()
+        self.assertEqual((after['actual_spend_krw'], after['completed_count']), (0, 0))
+
+    def test_other_users_plan_is_404_and_stays(self):
+        plan = self.make_plan()
+        self.assertEqual(self.delete(plan, self.other_token).status_code, 404)
+        self.assertTrue(PurchasePlan.objects.filter(pk=plan.pk).exists())
+
+    def test_delete_requires_login(self):
+        plan = self.make_plan()
+        self.assertIn(self.client.delete(f'{BASE}{plan.pk}/').status_code, (401, 403))
+        self.assertTrue(PurchasePlan.objects.filter(pk=plan.pk).exists())
 
 
 class CompletePlanTests(PurchasePlanTestCase):
