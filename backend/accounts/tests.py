@@ -19,7 +19,7 @@ class AccountAPITests(APITestCase):
 
     def create_user(self, username='food-owner'):
         return User.objects.create_user(
-            username=username, password=self.password, nickname='기존 닉네임', store_name='기존 식당',
+            username=username, password=self.password, nickname='기존 닉네임',
         )
 
     def authenticate_as(self, user):
@@ -35,7 +35,7 @@ class AccountAPITests(APITestCase):
         self.assertEqual(response.status_code, 201)
         user = User.objects.get(username='food-owner')
         self.assertEqual(response.json(), {
-            'id': user.pk, 'username': user.username, 'nickname': '식자재사장', 'store_name': '',
+            'id': user.pk, 'username': user.username, 'nickname': '식자재사장',
         })
         self.assertTrue(user.check_password(self.password))
         self.assertNotEqual(user.password, self.password)
@@ -63,10 +63,9 @@ class AccountAPITests(APITestCase):
 
     def test_login_issues_token_using_registered_password(self):
         registration = self.client.post(
-            reverse('accounts:registration'), self.registration_data() | {'store_name': '동네 식당'}, format='json',
+            reverse('accounts:registration'), self.registration_data(), format='json',
         )
         self.assertEqual(registration.status_code, 201)
-        self.assertEqual(registration.json()['store_name'], '동네 식당')
 
         login = self.client.post(reverse('accounts:login'), {
             'username': 'food-owner', 'password': self.password,
@@ -99,7 +98,7 @@ class AccountAPITests(APITestCase):
 
         profile = self.client.get(url)
         self.assertEqual(profile.status_code, 200)
-        self.assertEqual(set(profile.json()), {'id', 'username', 'nickname', 'store_name', 'date_joined'})
+        self.assertEqual(set(profile.json()), {'id', 'username', 'nickname', 'date_joined'})
         self.assertEqual(profile.json()['id'], user.pk)
 
         response = self.client.patch(url, {
@@ -109,14 +108,11 @@ class AccountAPITests(APITestCase):
         self.assertEqual(response.json()['id'], user.pk)
         self.assertEqual(response.json()['username'], user.username)
         self.assertEqual(response.json()['nickname'], '새 이름')
-        self.assertEqual(response.json()['store_name'], user.store_name)
+        self.assertEqual(set(response.json()), {'id', 'username', 'nickname', 'date_joined'})
+        user.refresh_from_db()
+        self.assertEqual(user.nickname, '새 이름')
         other.refresh_from_db()
         self.assertEqual(other.nickname, '기존 닉네임')
-
-        cleared = self.client.patch(url, {'store_name': ''}, format='json')
-        self.assertEqual(cleared.status_code, 200)
-        self.assertEqual(cleared.json()['store_name'], '')
-        self.assertEqual(cleared.json()['nickname'], '새 이름')
 
     def test_profile_validates_nickname_and_disallows_put(self):
         self.authenticate_as(self.create_user())

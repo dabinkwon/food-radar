@@ -12,7 +12,7 @@ import { accountFormErrors } from '../utils/auth'
 const router = useRouter()
 const route = useRoute()
 const toast = useToastStore()
-const form = reactive({ username: '', password1: '', password2: '', nickname: '', store_name: '' })
+const form = reactive({ username: '', password1: '', password2: '', nickname: '' })
 const errors = ref({ fields: {}, message: '' })
 const submitting = ref(false)
 const loginLink = computed(() => ({ name: 'login', query: { redirect: route.query.redirect } }))
@@ -54,9 +54,6 @@ async function submit() {
     </div>
     <UiField label="닉네임" :error="errors.fields.nickname" v-slot="{ controlAttrs }">
       <input v-model.trim="form.nickname" v-bind="controlAttrs" name="nickname" autocomplete="nickname" maxlength="30" required :disabled="submitting" placeholder="커뮤니티에 표시돼요">
-    </UiField>
-    <UiField label="식당명" optional :error="errors.fields.store_name" v-slot="{ controlAttrs }">
-      <input v-model.trim="form.store_name" v-bind="controlAttrs" name="store_name" autocomplete="organization" maxlength="100" :disabled="submitting" placeholder="예시) 소담식당">
     </UiField>
     <UiAlert v-if="errors.message" tone="danger">{{ errors.message }}</UiAlert>
     <StickerButton type="submit" block :disabled="submitting">{{ submitting ? '가입하는 중…' : '가입하기' }}</StickerButton>

@@ -17,7 +17,6 @@ class AccountRegisterSerializer(RegisterSerializer):
     password1 = serializers.CharField(trim_whitespace=False, write_only=True)
     password2 = serializers.CharField(trim_whitespace=False, write_only=True)
     nickname = serializers.CharField(max_length=30)
-    store_name = serializers.CharField(max_length=100, required=False, allow_blank=True)
 
     def validate_username(self, username):
         username = User.normalize_username(username)
@@ -35,20 +34,19 @@ class AccountRegisterSerializer(RegisterSerializer):
             username=self.validated_data['username'],
             password=self.validated_data['password1'],
             nickname=self.validated_data['nickname'],
-            store_name=self.validated_data.get('store_name', ''),
         )
 
 
 class RegistrationResultSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
-        fields = ('id', 'username', 'nickname', 'store_name')
+        fields = ('id', 'username', 'nickname')
 
 
 class ProfileSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
-        fields = ('id', 'username', 'nickname', 'store_name', 'date_joined')
+        fields = ('id', 'username', 'nickname', 'date_joined')
         read_only_fields = ('id', 'username', 'date_joined')
 
     def update(self, instance, validated_data):
