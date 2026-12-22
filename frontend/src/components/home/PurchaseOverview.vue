@@ -78,7 +78,7 @@ watch([() => auth.token, () => auth.account?.id, retry], async ([token, accountI
     <PaperNote v-else-if="auth.sessionError">
       <UiEmptyState title="로그인 상태를 확인하지 못했어요" icon="exclamation-circle"><StickerButton size="sm" @click="auth.restoreSession()">다시 시도</StickerButton></UiEmptyState>
     </PaperNote>
-    <PaperNote v-else-if="!auth.isAuthenticated" tape class="guest-card">
+    <PaperNote v-else-if="!auth.isAuthenticated" class="guest-card">
       <div class="guest-copy"><h3>로그인하고 내 구매 현황을 확인하세요</h3><p>최근 저장한 구매 계획과 이번 달 실제 지출을 볼 수 있어요.</p></div>
       <StickerButton :to="{ name: 'login' }">로그인</StickerButton>
       <UiAlert v-if="loginError" class="login-error" tone="warning">{{ loginError }}</UiAlert>
@@ -99,10 +99,15 @@ watch([() => auth.token, () => auth.account?.id, retry], async ([token, accountI
         v-else-if="summary"
         :label="`${monthLabel} 실제 지출`"
         :value="won(summary.actual_spend_krw)"
-        :note="summary.pending_count ? `기록 안 한 계획 ${summary.pending_count}건` : '기록할 계획이 없어요'"
         accent
       >
-        <template #aside><StickerButton :to="{ name: 'purchases' }" variant="ghost">구매 관리로 가기 <span aria-hidden="true">→</span></StickerButton></template>
+        <template #aside>
+          <div class="pending">
+            <p class="pending__label">{{ summary.pending_count ? '기록 안 한 계획' : '기록할 계획' }}</p>
+            <p class="pending__value">{{ summary.pending_count ? `${summary.pending_count}건` : '없음' }}</p>
+            <StickerButton :to="{ name: 'purchases' }" variant="ghost" size="sm">구매 관리로 가기</StickerButton>
+          </div>
+        </template>
       </ReceiptSlip>
 
       <div v-if="profile" class="recent-plans">
@@ -139,7 +144,7 @@ watch([() => auth.token, () => auth.account?.id, retry], async ([token, accountI
 
 <style scoped>
 .guest-card { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 18px 24px; padding: 26px 30px; }
-.guest-copy h3 { margin: 0; font-family: var(--font-display); font-size: 24px; font-weight: 400; }
+.guest-copy h3 { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -0.03em; }
 .guest-copy p { margin: 6px 0 0; color: var(--ink-soft); font-size: 14px; }
 .login-error { flex-basis: 100%; }
 .loading-stat { display: grid; gap: 16px; min-height: 112px; }
@@ -155,11 +160,11 @@ watch([() => auth.token, () => auth.account?.id, retry], async ([token, accountI
 .overview--profile .recent-plans :deep(.market-heading) { margin-bottom: 16px; }
 .overview--profile .recent-plans :deep(.market-heading__title) { font-size: 26px; }
 .recent-list { list-style: none; margin: 0; padding: 0; }
-.recent-list li + li { border-top: 2px dotted rgb(42 31 23 / 0.28); }
+.recent-list li + li { border-top: 1px solid var(--calm-line, rgb(34 30 26 / 0.13)); }
 .recent-row { display: flex; gap: 16px; align-items: center; justify-content: space-between; padding: 16px 22px; color: inherit; text-decoration: none; transition: background 0.12s; }
-.recent-row:hover { background: #fff4d6; }
-.recent-row:focus-visible { outline: 3px solid var(--leaf); outline-offset: -3px; }
-.recent-row strong { font-family: var(--font-display); font-size: 19px; font-weight: 400; }
+.recent-row:hover { background: rgb(255 255 255 / 0.6); }
+.recent-row:focus-visible { outline: 2px solid var(--calm-button, #31492a); outline-offset: -2px; }
+.recent-row strong { font-size: 17px; font-weight: 700; }
 .recent-row small { display: block; color: var(--ink-soft); font-size: 12px; }
 .recent-list__plan { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .recent-list__cost { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: end; text-align: right; }
@@ -168,4 +173,7 @@ watch([() => auth.token, () => auth.account?.id, retry], async ([token, accountI
 
 /* 홈 전용 여백. 나머지 모양은 components/market/ 의 공통 컴포넌트가 가진다. */
 .overview--home { margin-top: clamp(40px, 5vw, 64px); }
+.pending { display: grid; justify-items: start; gap: 4px; }
+.pending__label { margin: 0; color: var(--ink-soft); font-size: 15px; }
+.pending__value { margin: 0 0 14px; font-size: 32px; font-weight: 700; letter-spacing: -0.03em; line-height: 1.1; }
 </style>

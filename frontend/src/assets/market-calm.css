@@ -1,0 +1,179 @@
+/*
+ * "차분한" 변형. <MarketPage calm>으로 감싼 화면에서만 켜진다.
+ * 시장 테마의 부품(스티커 버튼, 가격표, 쪽지 등)이 가진 손글씨·기울임·테이프·굵은 그림자를 걷어 내고
+ * 얇은 선과 넉넉한 여백으로 바꾼다. 다른 화면은 영향이 없다.
+ * 부품의 scoped 스타일을 이기려고 .market-page.market-page--calm 으로 시작한다.
+ */
+:root {
+  --calm-ground: #f4f2ee;
+  --calm-surface: #fff;
+  --calm-ink: #221e1a;
+  --calm-soft: #6a625a;
+  --calm-line: rgb(34 30 26 / 0.13);
+  --calm-button: #31492a;        /* 짙은 올리브 그린 */
+  --calm-button-hover: #456238;
+  --calm-tint: #f0f2e8;          /* 거의 흰색에 가까운 연한 풀색 면 */
+  --calm-tint-2: #f9faf5;        /* 같은 면의 더 밝은 쪽 */
+}
+
+body.is-calm { background-color: var(--calm-ground); background-image: none; }
+body.is-calm .app-header { background: rgb(244 242 238 / 0.92); border-bottom-color: var(--calm-line); }
+
+.market-page--calm {
+  --ink: var(--calm-ink);
+  --ink-soft: var(--calm-soft);
+  --tag: var(--calm-surface);
+  --paper: var(--calm-ground);
+  --paper-deep: #ebe7e0;
+  --font-display: "Pretendard Variable", "Pretendard", "Noto Sans KR", "Malgun Gothic", sans-serif;
+  --font-note: var(--font-display);
+}
+
+/* 버튼 */
+.market-page.market-page--calm .sticker-btn {
+  min-height: 48px;
+  padding: 12px 24px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  box-shadow: none;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  transition: background-color 0.15s, border-color 0.15s;
+}
+.market-page.market-page--calm .sticker-btn--sm { min-height: 38px; padding: 7px 18px; font-size: 14px; border-radius: 999px; box-shadow: none; }
+.market-page.market-page--calm .sticker-btn--primary { background: var(--calm-button); color: #fff; box-shadow: none; }
+.market-page.market-page--calm .sticker-btn--primary:hover:not(:disabled) { background: var(--calm-button-hover); transform: none; box-shadow: none; }
+.market-page.market-page--calm .sticker-btn--ghost { background: transparent; border-color: rgb(34 30 26 / 0.4); color: var(--calm-ink); box-shadow: none; }
+.market-page.market-page--calm .sticker-btn--ghost:hover:not(:disabled) { background: rgb(34 30 26 / 0.05); border-color: rgb(34 30 26 / 0.5); transform: none; box-shadow: none; }
+.market-page.market-page--calm .sticker-btn:active:not(:disabled) { transform: none; box-shadow: none; }
+.market-page.market-page--calm .sticker-btn:focus-visible { outline: 2px solid var(--calm-button); outline-offset: 3px; }
+.market-page.market-page--calm .sticker-btn--primary:disabled { border-style: solid; background: #e4e0d8; color: var(--calm-soft); }
+
+/* 제목 */
+.market-page.market-page--calm .market-heading__title { font-weight: 700; letter-spacing: -0.03em; }
+.market-page.market-page--calm .market-heading--h2 .market-heading__title { font-size: clamp(24px, 2.6vw, 30px); }
+.market-page.market-page--calm .market-heading__mark { background: none; padding-inline: 0; }
+.market-page.market-page--calm .market-heading__note { margin-top: 6px; font-size: 15px; font-weight: 400; letter-spacing: 0; }
+
+/* 가격표: 매달린 종이 대신 얇은 선의 카드 */
+.market-page.market-page--calm .tag-rope { padding-top: 0; gap: 20px; }
+.market-page.market-page--calm .tag-rope::before { display: none; }
+.market-page.market-page--calm .price-tag { transform: none; filter: none; animation: none; }
+.market-page.market-page--calm .price-tag--hang::before { display: none; }
+.market-page.market-page--calm .price-tag--hang.price-tag--link:hover,
+.market-page.market-page--calm .price-tag--hang.price-tag--link:focus-visible { animation: none; }
+.market-page.market-page--calm .price-tag:not(.price-tag--hang).price-tag--link:hover { transform: none; }
+.market-page.market-page--calm .price-tag__body {
+  position: relative;
+  min-height: 236px;
+  padding: 24px 46% 22px 24px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 20px;
+  background: var(--card-a);
+  clip-path: none;
+  transition: background-color 0.2s;
+}
+.market-page.market-page--calm .price-tag--0 { --card-a: #eef1e4; --card-b: #f8f9f2; }
+.market-page.market-page--calm .price-tag--1 { --card-a: #f3f1e2; --card-b: #faf9f1; }
+.market-page.market-page--calm .price-tag--2 { --card-a: #ecf0e8; --card-b: #f6f8f3; }
+/* 오른쪽 면: 같은 색의 더 밝은 톤으로 나눠 사진 자리를 만든다 */
+.market-page.market-page--calm .price-tag__body::after {
+  display: block;
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 42%;
+  border: 0;
+  background: var(--card-b);
+  clip-path: none;
+  transition: background-color 0.2s;
+}
+.market-page.market-page--calm .price-tag__cutout {
+  display: block;
+  position: absolute;
+  z-index: 1;
+  right: 1%;
+  top: 50%;
+  width: 40%;
+  height: auto;
+  aspect-ratio: 1;
+  object-fit: contain;
+  transform: translateY(-50%);
+  filter: drop-shadow(0 12px 10px rgb(34 30 26 / 0.22));
+  transition: transform 0.25s var(--ease-out);
+}
+.market-page.market-page--calm .price-tag--cut .price-tag__thumb { display: none; }
+.market-page.market-page--calm .price-tag--link:hover .price-tag__body { box-shadow: none; }
+.market-page.market-page--calm .price-tag--link:hover .price-tag__body::after { background: #fff; }
+.market-page.market-page--calm .price-tag--link:hover .price-tag__cutout { transform: translateY(-50%) scale(1.06); }
+.market-page.market-page--calm .price-tag--link:focus-visible .price-tag__body { outline: 2px solid var(--calm-button); outline-offset: 3px; }
+.market-page.market-page--calm .price-tag__hole { display: none; }
+.market-page.market-page--calm .price-tag__name { font-size: 22px; font-weight: 700; letter-spacing: -0.02em; }
+.market-page.market-page--calm .price-tag__variant { margin-top: 2px; }
+.market-page.market-page--calm .price-tag__price { margin-top: 18px; color: var(--calm-ink); }
+.market-page.market-page--calm .price-tag__won { padding-bottom: 0; background: none; font-size: clamp(30px, 2.8vw, 38px); font-weight: 700; letter-spacing: -0.03em; }
+.market-page.market-page--calm .price-tag__price small { font-weight: 500; }
+.market-page.market-page--calm .price-tag__where { margin-top: 4px; font-size: 13px; font-weight: 400; letter-spacing: 0; }
+.market-page.market-page--calm .price-tag__change { margin-top: 16px; padding-top: 0; border: 0; }
+
+/* 식자재 썸네일 */
+.market-page.market-page--calm .thumb { border: 1px solid var(--calm-line); border-radius: 10px; box-shadow: none; font-weight: 700; }
+
+/* 쪽지·영수증·도장 */
+.market-page.market-page--calm .paper-note { border: 0; border-radius: 20px; background: var(--calm-tint); box-shadow: none; transform: none; }
+.market-page.market-page--calm .paper-note--tape::before { display: none; }
+.market-page.market-page--calm .receipt-slip-wrap { filter: none; }
+.market-page.market-page--calm .receipt-slip { padding: 0; overflow: hidden; border: 0; border-radius: 20px; background: var(--calm-tint); -webkit-mask: none; mask: none; gap: 0; }
+/* 왼쪽에는 지출 금액, 오른쪽 밝은 면에는 기록 안 한 계획 수와 이동 버튼 */
+.market-page.market-page--calm .receipt-slip--aside { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); align-items: stretch; padding: 0; }
+.market-page.market-page--calm .receipt-slip__main { display: flex; flex-direction: column; justify-content: center; padding: 30px 32px; }
+.market-page.market-page--calm .receipt-slip__aside { display: flex; align-items: center; padding: 28px 36px; background: var(--calm-tint-2); }
+.market-page.market-page--calm .receipt-slip__label { font-size: 15px; font-weight: 500; letter-spacing: 0; }
+.market-page.market-page--calm .receipt-slip__value { font-weight: 700; letter-spacing: -0.03em; }
+.market-page.market-page--calm .receipt-slip__value--accent { padding-bottom: 0; background: none; color: var(--calm-ink); }
+.market-page.market-page--calm .stamp { padding: 1px 10px; border-width: 1px; border-radius: 999px; font-size: 13px; font-weight: 600; transform: none; }
+@media (max-width: 640px) {
+  .market-page.market-page--calm .receipt-slip--aside { grid-template-columns: minmax(0, 1fr); }
+  .market-page.market-page--calm .receipt-slip__main { padding: 26px 24px; }
+  .market-page.market-page--calm .receipt-slip__aside { padding: 22px 24px; }
+}
+
+/* 입력창과 페이지 이동 */
+.market-page.market-page--calm .ui-control { border: 1px solid rgb(34 30 26 / 0.22); border-radius: 999px; padding-inline: 20px; background-color: #fff; }
+.market-page.market-page--calm select.ui-control { padding-right: 44px; }
+.market-page.market-page--calm .ui-control:hover:not(:disabled):not([readonly]) { border-color: rgb(34 30 26 / 0.45); background-color: #fff; }
+.market-page.market-page--calm .ui-control:focus-visible { border-color: var(--calm-button); box-shadow: 0 0 0 3px rgb(49 73 42 / 0.2); }
+.market-page.market-page--calm .ui-pagination button { border: 1px solid rgb(34 30 26 / 0.22); border-radius: 999px; background: #fff; font-family: inherit; font-weight: 600; }
+.market-page.market-page--calm .ui-pagination button:hover:not(:disabled):not([aria-current]) { background: var(--calm-tint-2); }
+.market-page.market-page--calm .ui-pagination button[aria-current] { background: var(--calm-button); border-color: var(--calm-button); color: #fff; box-shadow: none; }
+
+/* 금액 입력, 입력칸 이름 */
+.market-page.market-page--calm div.money { border: 1px solid rgb(34 30 26 / 0.22); border-radius: 999px; padding-inline: 22px 26px; background-color: #fff; }
+.market-page.market-page--calm div.money:hover { border-color: rgb(34 30 26 / 0.45); background-color: #fff; }
+.market-page.market-page--calm div.money:focus-within { border-color: var(--calm-button); box-shadow: 0 0 0 3px rgb(49 73 42 / 0.2); }
+.market-page.market-page--calm div.money.is-invalid { border-color: var(--marker-ink); }
+.market-page.market-page--calm .ui-field label { font-family: inherit; font-size: 15px; font-weight: 700; letter-spacing: 0; }
+
+/* 장부 표 */
+.market-page.market-page--calm .ledger .ui-table { border: 0; border-radius: 20px; background: #e3ecd3; box-shadow: none; overflow: hidden; }
+.market-page.market-page--calm .ledger .ui-table thead th { padding-block: 16px; border-bottom: 1px solid rgb(34 30 26 / 0.18); font-family: inherit; font-size: 14px; font-weight: 600; letter-spacing: 0; }
+.market-page.market-page--calm .ledger .ui-table tbody tr + tr > * { border-top: 1px solid var(--calm-line); }
+.market-page.market-page--calm .ledger .ui-table tbody tr:hover { background: rgb(255 255 255 / 0.45); }
+.market-page.market-page--calm .ledger .ui-table tbody th { font-family: inherit; font-size: 15px; font-weight: 600; }
+/* 도장: 추천 1위는 초록 알약, 나머지는 옅은 알약 */
+.market-page.market-page--calm .stamp--marker { border-color: transparent; background: var(--calm-button); color: #fff; }
+.market-page.market-page--calm .stamp--ink { border-color: rgb(34 30 26 / 0.25); color: var(--calm-soft); }
+.market-page.market-page--calm .stamp--leaf { border-color: transparent; background: #dfe7cf; color: var(--calm-button); }
+
+/* 경로 표시 */
+.market-page.market-page--calm .ui-breadcrumb a { color: var(--calm-button); }
+
+/* 삭제 같은 되돌리기 어려운 동작: 투명한 빨간 테두리 알약 */
+.market-page.market-page--calm .sticker-btn--danger { background: transparent; border-color: rgb(183 38 22 / 0.5); color: var(--marker-ink); box-shadow: none; }
+.market-page.market-page--calm .sticker-btn--danger:hover:not(:disabled) { background: rgb(183 38 22 / 0.07); border-color: var(--marker-ink); transform: none; box-shadow: none; }
+
+/* 여러 줄 입력칸은 알약 대신 둥근 사각형 */
+.market-page.market-page--calm textarea.ui-control { min-height: 120px; padding: 14px 20px; border-radius: 20px; line-height: 1.7; }
+/* 작성자 아바타 */
+.market-page.market-page--calm .ui-avatar { border: 1px solid #cfd9bd; background: #eef1e4; color: var(--calm-button); font-family: inherit; font-weight: 700; }

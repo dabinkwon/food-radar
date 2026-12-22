@@ -15,6 +15,10 @@ import UiEmptyState from '../components/ui/UiEmptyState.vue'
 import { useAuthStore } from '../stores/auth'
 import { usePurchaseStore } from '../stores/purchases'
 import { monthDay, todayISO, won } from '../utils/format'
+import { ingredientCutout } from '../utils/ingredientPhotos'
+
+// 배너 오른쪽 장식 사진
+const decor = ['토마토', '감자', '시금치'].map(name => ingredientCutout(name))
 
 const router = useRouter()
 const auth = useAuthStore()
@@ -77,8 +81,16 @@ watch([() => auth.isAuthenticated, () => auth.account?.id, month, retry], async 
 </script>
 
 <template>
-  <MarketPage>
-    <MarketHeading level="h1" title="구매 관리" note="저장한 구매 계획과 실제 지출을 한곳에서 확인해요." />
+  <MarketPage calm>
+    <section class="banner" aria-labelledby="manage-title">
+      <div>
+        <h1 id="manage-title">구매 관리</h1>
+        <p class="lead">저장한 구매 계획과 실제 지출을 한곳에서 확인해요.</p>
+      </div>
+      <div class="banner__art" aria-hidden="true">
+        <img v-for="(src, i) in decor" :key="i" :src="src" alt="" width="256" height="256" :class="`art-${i}`">
+      </div>
+    </section>
 
     <PaperNote v-if="!auth.isAuthenticated">
       <UiEmptyState
@@ -96,10 +108,10 @@ watch([() => auth.isAuthenticated, () => auth.account?.id, month, retry], async 
         <StickerButton size="sm" variant="ghost" @click="retry++">다시 시도</StickerButton>
       </UiAlert>
 
-      <PaperNote v-if="nextPending" tape class="todo" aria-label="기록할 구매">
+      <PaperNote v-if="nextPending" class="todo" aria-label="기록할 구매">
         <div>
           <strong>구매 후 기록하지 않은 계획이 {{ counts.planned }}건 있어요</strong>
-          <p>{{ nextPending.marketName }} · {{ itemsLabel(nextPending) }} · 예상 {{ won(nextPending.estimatedTotal) }}. 영수증을 올리면 지출이 바로 반영돼요.</p>
+          <p>{{ nextPending.marketName }} · {{ itemsLabel(nextPending) }} · 예상 {{ won(nextPending.estimatedTotal) }}</p>
         </div>
         <StickerButton :to="{ name: 'purchase-plan-detail', params: { id: nextPending.id } }">
           <UiIcon name="receipt" />구매 기록하러 가기
@@ -219,48 +231,74 @@ watch([() => auth.isAuthenticated, () => auth.account?.id, month, retry], async 
         </template>
       </section>
     </template>
+
   </MarketPage>
 </template>
 
 <style scoped>
-.load-error { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
-.todo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 24px; margin-bottom: 8px; }
-.todo strong { display: block; font-family: var(--font-display); font-size: 22px; font-weight: 400; }
-.todo p { margin: 4px 0 0; color: var(--ink-soft); font-size: 14px; }
-.block { margin-top: 44px; }
-.month { display: flex; align-items: center; gap: 10px; font-family: var(--font-note); font-size: 20px; font-weight: 700; letter-spacing: -0.03em; }
-.month .ui-control { width: auto; min-width: 150px; min-height: 40px; font-family: inherit; font-size: 16px; font-weight: 400; letter-spacing: 0; }
-.stats { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 24px; }
-.is-saved :deep(.receipt-slip__value) { color: var(--leaf); }
-.is-over :deep(.receipt-slip__value) { color: var(--marker); }
-
-.filters { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 22px; }
-.filters button {
-  min-height: 40px; padding: 6px 16px; border: 2px dashed var(--ink-soft); border-radius: 999px;
-  background: transparent; color: var(--ink); font-family: var(--font-display); font-size: 17px; cursor: pointer;
+.banner {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.7fr);
+  align-items: center;
+  gap: 24px;
+  margin: clamp(20px, 3vw, 40px) 0 clamp(24px, 3vw, 36px);
+  padding: clamp(26px, 3.6vw, 44px) clamp(24px, 4vw, 56px);
+  border-radius: 28px;
+  background: var(--calm-tint);
+  overflow: hidden;
 }
-.filters button[aria-pressed='true'] { border: 2px solid var(--ink); background: var(--ink); color: var(--tag); }
-.filters button:focus-visible { outline: 3px solid var(--leaf); outline-offset: 3px; }
-.filters span { margin-inline-start: 4px; }
+h1 { margin: 0; font-size: clamp(32px, 4.2vw, 50px); font-weight: 800; line-height: 1.15; letter-spacing: -0.04em; }
+.lead { margin: 12px 0 0; color: var(--ink-soft); font-size: clamp(15px, 1.4vw, 17px); line-height: 1.65; }
+.banner__art { position: relative; min-height: 140px; }
+.banner__art img { position: absolute; height: auto; filter: drop-shadow(0 12px 10px rgb(34 30 26 / 0.22)); }
+.art-0 { width: 44%; left: 6%; top: 6%; }
+.art-1 { width: 50%; right: 2%; top: 0; }
+.art-2 { width: 42%; left: 32%; bottom: -10%; }
+
+.load-error { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+.todo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 24px; margin-bottom: 8px; padding: clamp(20px, 2.6vw, 28px) clamp(22px, 3vw, 32px); }
+.todo strong { display: block; font-size: 18px; font-weight: 700; letter-spacing: -0.02em; }
+.todo p { margin: 4px 0 0; color: var(--ink-soft); font-size: 14px; }
+.block { margin-top: 40px; }
+.month { display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 600; }
+.month .ui-control { width: auto; min-width: 150px; min-height: 40px; font-size: 15px; font-weight: 400; }
+.stats { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 16px; }
+.is-saved :deep(.receipt-slip__value) { color: var(--calm-button); }
+.is-over :deep(.receipt-slip__value) { color: var(--marker-ink); }
+
+.filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
+.filters button {
+  min-height: 38px; padding: 6px 18px; border: 1px solid rgb(34 30 26 / 0.3); border-radius: 999px;
+  background: transparent; color: var(--ink); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+.filters button:hover { background: rgb(34 30 26 / 0.05); }
+.filters button[aria-pressed='true'] { border-color: var(--calm-button); background: var(--calm-button); color: #fff; }
+.filters button:focus-visible { outline: 2px solid var(--calm-button); outline-offset: 3px; }
+.filters span { margin-inline-start: 4px; opacity: 0.75; }
 
 .row { cursor: pointer; }
 .date { color: var(--ink-soft); }
 .plan-items { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.market { display: block; color: var(--ink); font-family: var(--font-display); font-size: 19px; text-decoration: none; }
+.market { display: block; color: var(--ink); font-size: 16px; font-weight: 700; letter-spacing: -0.02em; text-decoration: none; }
 .market:hover { text-decoration: underline; }
 .items { display: block; color: var(--ink-soft); font-size: 13px; }
 .actual { font-weight: 800; }
 
-.plan-cards { display: none; margin: 0; padding: 0; list-style: none; gap: 22px; }
+.plan-cards { display: none; margin: 0; padding: 0; list-style: none; gap: 14px; }
 .pcard__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.pcard .market { font-size: 22px; }
+.pcard .market { font-size: 18px; }
 .pcard .items { margin: 2px 0 0; }
-.pcard__money { display: grid; gap: 6px; margin: 14px 0; padding-top: 12px; border-top: 2px dotted rgb(42 31 23 / 0.28); font-size: 14px; }
+.pcard__money { display: grid; gap: 6px; margin: 14px 0; padding-top: 12px; border-top: 1px solid var(--calm-line); font-size: 14px; }
 .pcard__money div { display: flex; justify-content: space-between; gap: 12px; }
 .pcard__money dt { color: var(--ink-soft); }
 .pcard__money dd { margin: 0; font-weight: 800; }
 
 @media (max-width: 860px) { .stats { grid-template-columns: 1fr; } }
+@media (max-width: 760px) {
+  .banner { grid-template-columns: minmax(0, 1fr); }
+  .banner__art { display: none; }
+}
 /* 표는 좁은 화면에서 옆으로 잘리므로 카드로 바꾼다 */
 @media (max-width: 720px) {
   .plan-table { display: none; }

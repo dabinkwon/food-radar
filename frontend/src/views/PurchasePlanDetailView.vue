@@ -1,16 +1,17 @@
 <script setup>
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import IngredientLine from '../components/recommendation/IngredientLine.vue'
 import MoneyInput from '../components/recommendation/MoneyInput.vue'
 import LedgerTable from '../components/market/LedgerTable.vue'
 import MarketHeading from '../components/market/MarketHeading.vue'
 import MarketPage from '../components/market/MarketPage.vue'
 import PaperNote from '../components/market/PaperNote.vue'
-import ReceiptSlip from '../components/market/ReceiptSlip.vue'
 import Stamp from '../components/market/Stamp.vue'
 import StickerButton from '../components/market/StickerButton.vue'
 import ReceiptUploader from '../components/purchase/ReceiptUploader.vue'
 import UiBreadcrumb from '../components/ui/UiBreadcrumb.vue'
+import UiConfirmDialog from '../components/ui/UiConfirmDialog.vue'
 import UiEmptyState from '../components/ui/UiEmptyState.vue'
 import UiField from '../components/ui/UiField.vue'
 import UiIcon from '../components/ui/UiIcon.vue'
@@ -23,6 +24,7 @@ import { MIN_SHORT_SIDE, receiptWarnings, shortSide } from '../utils/receipt'
 
 const props = defineProps({ id: { type: [String, Number], required: true } })
 
+const router = useRouter()
 const auth = useAuthStore()
 const store = usePurchaseStore()
 const toast = useToastStore()
@@ -144,10 +146,28 @@ async function save() {
     saving.value = false
   }
 }
+
+// 삭제는 확인 모달을 거친다. 완료한 계획도 지울 수 있다.
+const confirmingDelete = ref(false)
+const deleting = ref(false)
+async function removePlan() {
+  if (deleting.value) return
+  deleting.value = true
+  try {
+    await store.remove(plan.value.id)
+    toast.success(done.value ? '구매 완료 기록을 삭제했어요.' : '구매 계획을 삭제했어요.')
+    router.replace({ name: 'purchases' })
+  } catch (error) {
+    toast.error(apiErrorMessage(error, done.value ? '구매 완료 기록을 삭제하지 못했어요. 잠시 후 다시 시도해 주세요.' : '구매 계획을 삭제하지 못했어요. 잠시 후 다시 시도해 주세요.'))
+    confirmingDelete.value = false
+  } finally {
+    deleting.value = false
+  }
+}
 </script>
 
 <template>
-  <MarketPage>
+  <MarketPage calm>
     <PaperNote v-if="state === 'loading'">
       <UiEmptyState title="구매 계획을 불러오는 중이에요" description="잠시만 기다려 주세요." icon="basket" />
     </PaperNote>
@@ -169,14 +189,16 @@ async function save() {
 
     <template v-else>
       <UiBreadcrumb :items="[{ label: '구매 관리', to: { name: 'purchases' } }, { label: '계획 상세' }]" />
-      <MarketHeading
-        level="h1"
-        :title="`${plan.marketName} 구매 계획`"
-        :note="`${dotted(plan.surveyDate)} ${plan.channel === 'retail' ? '소매' : '도매'} · ${plan.regionName} · ${plan.budget ? `예산 ${won(plan.budget)}` : '예산 제한 없음'}`"
-      >
-        <Stamp :tone="done ? 'leaf' : 'ink'" :dashed="!done">{{ done ? '완료' : '저장' }}</Stamp>
-        <StickerButton :to="{ name: 'purchases' }" variant="ghost" size="sm"><UiIcon name="arrow-left" />구매 관리</StickerButton>
-      </MarketHeading>
+      <header class="banner">
+        <div>
+          <h1>{{ plan.marketName }} 구매 계획</h1>
+          <p class="lead">{{ dotted(plan.surveyDate) }} {{ plan.channel === 'retail' ? '소매' : '도매' }} · {{ plan.regionName }} · {{ plan.budget ? `예산 ${won(plan.budget)}` : '예산 제한 없음' }}</p>
+        </div>
+        <div class="banner__side">
+          <Stamp :tone="done ? 'leaf' : 'ink'" :dashed="!done">{{ done ? '완료' : '저장' }}</Stamp>
+          <StickerButton :to="{ name: 'purchases' }" variant="ghost" size="sm"><UiIcon name="arrow-left" />구매 관리</StickerButton>
+        </div>
+      </header>
 
       <div class="layout">
         <section aria-labelledby="detail-title">
@@ -216,19 +238,18 @@ async function save() {
         </section>
 
         <aside aria-labelledby="record-title">
-          <PaperNote tape class="record">
+          <PaperNote class="record">
             <h2 id="record-title">구매 완료 기록</h2>
 
             <template v-if="done">
-              <ReceiptSlip label="실제 총지출" :value="won(plan.actualTotal)" :note="`${dotted(plan.purchasedAt)} 구매`" accent>
-                <p class="diff" :class="{ 'is-over': doneGap.over }">
-                  <span>예상 대비</span>
-                  <strong>{{ doneGap.text }}</strong>
-                </p>
-              </ReceiptSlip>
-              <p class="note">완료한 계획은 내역을 수정할 수 없어요.</p>
+              <dl class="record-list">
+                <div><dt>구매일</dt><dd>{{ dotted(plan.purchasedAt) }}</dd></div>
+                <div><dt>예상 총비용</dt><dd>{{ won(plan.estimatedTotal) }}</dd></div>
+                <div class="record-list__diff"><dt>예상 대비</dt><dd :class="{ 'is-over': doneGap.over }">{{ doneGap.text }}</dd></div>
+                <div class="record-list__total"><dt>실제 총지출</dt><dd>{{ won(plan.actualTotal) }}</dd></div>
+              </dl>
+              <p class="note">완료한 계획은 내역을 수정할 수 없어요. 잘못 기록했다면 삭제하고 다시 만들 수 있어요.</p>
               <div class="next">
-                <StickerButton :to="{ name: 'purchases' }" block>구매 관리에서 지출 확인</StickerButton>
                 <StickerButton :to="{ name: 'recommendations' }" variant="ghost" block>다음 구매 계획 세우기</StickerButton>
               </div>
             </template>
@@ -253,39 +274,81 @@ async function save() {
               <p class="note">영수증 사진은 서버에 저장하지 않아요. 완료 후에는 내역을 수정할 수 없어요.</p>
               <StickerButton :to="{ name: 'purchases' }" variant="ghost" size="sm" block class="later">나중에 기록할게요</StickerButton>
             </form>
+
+            <div class="delete">
+              <button type="button" class="delete__open" @click="confirmingDelete = true"><UiIcon name="trash" />{{ done ? '구매 완료 기록 삭제' : '구매 계획 삭제' }}</button>
+            </div>
           </PaperNote>
         </aside>
       </div>
     </template>
+
+    <UiConfirmDialog
+      :open="confirmingDelete"
+      :title="done ? '구매 완료 기록을 삭제할까요?' : '이 구매 계획을 삭제할까요?'"
+      :description="done
+        ? `${plan.marketName} 구매 계획과 기록한 실제 지출 ${won(plan.actualTotal)}이 함께 사라지고, 월별 지출 합계에서도 빠져요. 삭제하면 되돌릴 수 없어요.`
+        : '저장한 구매 계획이 사라지고, 삭제하면 되돌릴 수 없어요.'"
+      confirm-label="삭제하기"
+      :busy="deleting"
+      @confirm="removePlan"
+      @cancel="confirmingDelete = false"
+    />
   </MarketPage>
 </template>
 
 <style scoped>
-.layout { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 32px; align-items: start; margin-top: 8px; }
+.banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px 24px;
+  margin: 0 0 clamp(24px, 3vw, 36px);
+  padding: clamp(26px, 3.6vw, 44px) clamp(24px, 4vw, 56px);
+  border-radius: 28px;
+  background: var(--calm-tint);
+}
+h1 { margin: 0; font-size: clamp(28px, 3.8vw, 44px); font-weight: 800; line-height: 1.2; letter-spacing: -0.04em; }
+.lead { margin: 10px 0 0; color: var(--ink-soft); font-size: clamp(14px, 1.3vw, 16px); }
+.banner__side { display: flex; align-items: center; gap: 12px; }
+
+.layout { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 24px; align-items: start; }
 .layout section :deep(.market-heading) { margin-bottom: 16px; }
-.item-cell :deep(small) { font-family: "Pretendard", "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif; }
+.item-cell :deep(small) { font-family: inherit; }
 .muted { color: var(--ink-soft); }
 .strong { font-weight: 800; }
-.sum th { font-family: inherit; font-weight: 400; color: var(--ink-soft); }
-.grand-row th, .grand-row td { padding-block: 18px; border-top: 2px solid var(--ink); }
-/* 간판 글꼴은 쉼표가 점처럼 보여서, 표 안의 금액은 본문 글꼴로 쓴다 */
-.grand { color: var(--marker); font-size: 24px; font-weight: 800; letter-spacing: -0.02em; }
+.sum th { font-weight: 400; color: var(--ink-soft); }
+.grand-row th, .grand-row td { padding-block: 18px; border-top: 1px solid rgb(34 30 26 / 0.3); }
+.grand { color: var(--calm-button); font-size: 24px; font-weight: 800; letter-spacing: -0.03em; }
 
-.record { position: sticky; top: calc(var(--header-height) + 16px); }
-.record h2 { margin: 0 0 18px; font-family: var(--font-display); font-size: 26px; font-weight: 400; }
+.record { position: sticky; top: calc(var(--header-height) + 16px); padding: clamp(20px, 2.4vw, 28px); }
+.record h2 { margin: 0 0 18px; font-size: 22px; font-weight: 700; letter-spacing: -0.03em; }
 .fields { display: grid; gap: 14px; margin-block: 20px 14px; }
 .diff {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  margin: 0 0 16px; padding: 10px 14px; border: 2px dashed var(--ink-soft); border-radius: 8px; font-size: 14px;
+  margin: 0 0 16px; padding: 10px 18px; border-radius: 999px; background: #fff; font-size: 14px;
 }
 .diff span { color: var(--ink-soft); }
-.diff strong { color: var(--leaf); }
+.diff strong { color: var(--calm-button); }
 .diff.is-over strong { color: var(--marker-ink); }
-.record :deep(.receipt-slip) { padding-bottom: 36px; }
-.record :deep(.receipt-slip .diff) { margin: 16px 0 0; }
+.record-list { margin: 0; }
+.record-list > div { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding-block: 12px; border-top: 1px solid rgb(34 30 26 / 0.15); }
+.record-list dt { color: var(--ink-soft); font-size: 14px; }
+.record-list dd { margin: 0; font-size: 15px; font-weight: 600; }
+.record-list__diff dd { color: var(--calm-button); }
+.record-list__diff dd.is-over { color: var(--marker-ink); }
+/* 맨 아래 한 줄만 크게: 실제로 쓴 금액이 이 상자의 결론이다 */
+.record-list__total { padding-block: 16px 14px !important; border-top: 2px solid var(--calm-ink) !important; }
+.record-list__total dt { color: var(--calm-ink); font-size: 15px; font-weight: 700; }
+.record-list__total dd { font-size: 26px; font-weight: 800; letter-spacing: -0.03em; }
 .note { margin: 14px 0 0; color: var(--ink-soft); font-size: 13px; }
 .next { display: grid; gap: 12px; margin-top: 20px; }
 .later { margin-top: 14px; }
+.delete { margin-top: 18px; padding-top: 14px; border-top: 1px solid rgb(34 30 26 / 0.15); text-align: center; }
+.delete__open { display: inline-flex; align-items: center; gap: 6px; padding: 6px 4px; border: 0; background: none; color: var(--marker-ink); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.delete__open:hover { text-decoration: underline; text-underline-offset: 3px; }
+.delete__open:focus-visible { outline: 2px solid var(--calm-button); outline-offset: 3px; border-radius: 4px; }
 
 @media (max-width: 960px) {
   .layout { grid-template-columns: minmax(0, 1fr); }
@@ -297,6 +360,5 @@ async function save() {
   .item-cell :deep(.thumb) { width: 30px; height: 30px; font-size: 14px; }
   .item-cell :deep(.line) { gap: 8px; }
   .layout section :deep(.ledger th), .layout section :deep(.ledger td) { padding-inline: 8px; font-size: 14px; }
-  .layout section :deep(.ledger thead th) { font-size: 17px; }
 }
 </style>

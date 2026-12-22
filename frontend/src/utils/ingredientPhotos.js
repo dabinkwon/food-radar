@@ -45,3 +45,11 @@ export function ingredientPhoto(name) {
   const filename = filenames[name?.trim()]
   return filename ? photos[`../assets/ingredients/${filename}.webp`] : undefined
 }
+
+// 흰 배경을 지운 사진(assets/ingredients-cutout). 일부 식자재는 자동으로 지우기 어려워 없을 수 있다.
+const cutouts = import.meta.glob('../assets/ingredients-cutout/*.webp', { eager: true, query: '?url', import: 'default' })
+
+export function ingredientCutout(name) {
+  const filename = filenames[name?.trim()]
+  return filename ? cutouts[`../assets/ingredients-cutout/${filename}.webp`] : undefined
+}

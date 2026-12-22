@@ -102,7 +102,7 @@ async function submit() {
 </script>
 
 <template>
-  <MarketPage>
+  <MarketPage calm>
     <UiBreadcrumb :items="[{ label: '커뮤니티', to: listLink }, { label: title }]" />
     <div class="form-layout">
       <PaperNote v-if="state === 'loading'" role="status" aria-label="글쓰기 화면 준비 중" class="form-loading">
@@ -119,7 +119,7 @@ async function submit() {
         </UiEmptyState>
       </PaperNote>
 
-      <PaperNote v-else tape class="post-form-card">
+      <PaperNote v-else class="post-form-card">
         <MarketHeading level="h1" :title="title" :note="editing ? '내용을 고쳐서 다시 올려요.' : '시장 소식이나 구매 경험을 나눠 주세요.'" />
         <form class="post-form" @submit.prevent="submit">
           <UiField label="제목" :error="errors.title" v-slot="{ controlAttrs }">
@@ -154,20 +154,22 @@ async function submit() {
 .form-layout { max-width: 860px; margin: 24px auto 0; }
 .form-loading { display: grid; gap: 18px; }
 .post-form-card { padding: clamp(22px, 3.2vw, 38px); }
+.post-form-card :deep(.market-heading--h1 .market-heading__title) { font-size: clamp(26px, 3.4vw, 36px); font-weight: 800; letter-spacing: -0.035em; }
 .post-form { display: grid; gap: 24px; }
 .market-field { border: 0; padding: 0; margin: 0; min-width: 0; }
-.market-field legend { padding: 0; margin-bottom: 10px; font-family: var(--font-note); font-size: 20px; font-weight: 700; letter-spacing: -0.03em; }
+.market-field legend { padding: 0; margin-bottom: 10px; font-size: 15px; font-weight: 700; }
 .market-field legend span { color: var(--ink-soft); font-weight: 400; }
-.market-options { display: flex; flex-wrap: wrap; gap: 10px; }
+.market-options { display: flex; flex-wrap: wrap; gap: 8px; }
 .market-option {
-  display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 6px 16px;
-  border: 2px dashed var(--ink-soft); border-radius: 999px; font-family: var(--font-display); font-size: 17px; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 6px 18px;
+  border: 1px solid rgb(34 30 26 / 0.3); border-radius: 999px; background: transparent; font-size: 14px; font-weight: 600; cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
 }
-.market-option:hover { background: #fff4d6; }
-.market-option.is-selected { border: 2px solid var(--ink); background: var(--ink); color: var(--tag); }
-.market-option:has(input:focus-visible) { outline: 3px solid var(--leaf); outline-offset: 3px; }
+.market-option:hover { background: rgb(255 255 255 / 0.7); }
+.market-option.is-selected { border-color: var(--calm-button); background: var(--calm-button); color: #fff; }
+.market-option:has(input:focus-visible) { outline: 2px solid var(--calm-button); outline-offset: 3px; }
 .market-option input { position: absolute; opacity: 0; pointer-events: none; }
 .market-field:disabled .market-option { opacity: .6; cursor: not-allowed; }
 .post-form textarea { min-height: 260px; }
-.form-actions { display: flex; flex-wrap: wrap; gap: 14px; justify-content: flex-end; }
+.form-actions { display: flex; flex-wrap: wrap; gap: 12px; justify-content: flex-end; }
 </style>
